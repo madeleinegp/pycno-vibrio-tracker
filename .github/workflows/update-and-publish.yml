@@ -1,0 +1,94 @@
+# Checks my Google Sheet every hour, rebuilds data/ if anything changed, and republishes the site.
+# Sea surface temperature is refreshed once a day (14:00 UTC, early morning in California),
+# or whenever I run this by hand from the Actions tab.
+
+name: Update data and publish site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      temperature:
+        description: "Also refresh sea surface temperature"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update-and-publish
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pull results from the Sheet
+        if: github.event_name != 'push'
+        env:
+          SHEET_URL: ${{ secrets.SHEET_URL }}
+          SHEET_KEY: ${{ secrets.SHEET_KEY }}
+        run: |
+          if [ -z "$SHEET_URL" ] || [ -z "$SHEET_KEY" ]; then
+            echo "::notice::SHEET_URL / SHEET_KEY secrets aren't set yet, so I'm skipping the Sheet pull."
+            exit 0
+          fi
+          flag=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.temperature }}" = "true" ]; then flag="--temperature"; fi
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date -u +%H)" = "14" ]; then flag="--temperature"; fi
+          python scripts/update_data.py $flag
+
+      - name: Commit new data
+        id: commit
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Update data from the Sheet"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: update
+    # publish on my own pushes, on manual runs, and when the hourly check found something new
+    if: github.event_name != 'schedule' || needs.update.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Gather the public files
+        run: |
+          mkdir _site
+          cp -r index.html css js data images _site/
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

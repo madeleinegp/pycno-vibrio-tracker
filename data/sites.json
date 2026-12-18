@@ -1,0 +1,314 @@
+[
+ {
+  "id": "PG",
+  "name": "Pudding Creek",
+  "region": "Northern California",
+  "lat": 39.46,
+  "lon": -123.81,
+  "group": "Pacheco"
+ },
+ {
+  "id": "NB",
+  "name": "Noyo Beach",
+  "region": "Northern California",
+  "lat": 39.43,
+  "lon": -123.81,
+  "group": "Pacheco"
+ },
+ {
+  "id": "JH",
+  "name": "Jug Handle Beach",
+  "region": "Northern California",
+  "lat": 39.38,
+  "lon": -123.82,
+  "group": "Pacheco"
+ },
+ {
+  "id": "CS",
+  "name": "Caspar Beach",
+  "region": "Northern California",
+  "lat": 39.32,
+  "lon": -123.82,
+  "group": "Pacheco"
+ },
+ {
+  "id": "MH",
+  "name": "Mendocino Headlands",
+  "region": "Northern California",
+  "lat": 39.31,
+  "lon": -123.81,
+  "group": "Pacheco"
+ },
+ {
+  "id": "VD",
+  "name": "Van Damme SP",
+  "region": "Northern California",
+  "lat": 39.27,
+  "lon": -123.79,
+  "group": "Pacheco"
+ },
+ {
+  "id": "NR",
+  "name": "Navarro Beach",
+  "region": "Northern California",
+  "lat": 39.19,
+  "lon": -123.76,
+  "group": "Pacheco"
+ },
+ {
+  "id": "MN",
+  "name": "Manchester SP",
+  "region": "Northern California",
+  "lat": 38.98,
+  "lon": -123.71,
+  "group": "Pacheco"
+ },
+ {
+  "id": "AC",
+  "name": "Arena Cove",
+  "region": "Northern California",
+  "lat": 38.91,
+  "lon": -123.71,
+  "group": "Pacheco"
+ },
+ {
+  "id": "MT",
+  "name": "Moat Creek",
+  "region": "Northern California",
+  "lat": 38.88,
+  "lon": -123.68,
+  "group": "Pacheco"
+ },
+ {
+  "id": "SR",
+  "name": "Serensea",
+  "region": "Northern California",
+  "lat": 38.8,
+  "lon": -123.57,
+  "group": "Pacheco"
+ },
+ {
+  "id": "SB",
+  "name": "Shell Beach",
+  "region": "Northern California",
+  "lat": 38.73,
+  "lon": -123.48,
+  "group": "Pacheco"
+ },
+ {
+  "id": "SC",
+  "name": "Sculpture Point",
+  "region": "Northern California",
+  "lat": 38.7,
+  "lon": -123.44,
+  "group": "Pacheco"
+ },
+ {
+  "id": "TC",
+  "name": "Twin Coves",
+  "region": "Northern California",
+  "lat": 38.46,
+  "lon": -123.15,
+  "group": "Pacheco"
+ },
+ {
+  "id": "BG",
+  "name": "Bodega",
+  "region": "Northern California",
+  "lat": 38.3,
+  "lon": -123.05,
+  "group": "Pacheco"
+ },
+ {
+  "id": "DB",
+  "name": "Duxburry Reef",
+  "region": "Northern California",
+  "lat": 37.9,
+  "lon": -122.71,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "PC",
+  "name": "Point Cavallo",
+  "region": "Northern California",
+  "lat": 37.83,
+  "lon": -122.47,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "PD",
+  "name": "Pedro Point",
+  "region": "Central California",
+  "lat": 37.58,
+  "lon": -122.52,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "BS",
+  "name": "Beach Street",
+  "region": "Central California",
+  "lat": 37.52,
+  "lon": -122.53,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "HF",
+  "name": "Half Moon Reef",
+  "region": "Central California",
+  "lat": 37.49,
+  "lon": -122.49,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "PN",
+  "name": "Pigeon Point",
+  "region": "Central California",
+  "lat": 37.18,
+  "lon": -122.39,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "AN",
+  "name": "Ano Nuevo",
+  "region": "Central California",
+  "lat": 37.11,
+  "lon": -122.32,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "SH",
+  "name": "Sandhill",
+  "region": "Central California",
+  "lat": 36.97,
+  "lon": -122.14,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "AM",
+  "name": "Andrew Molera",
+  "region": "Central California",
+  "lat": 36.28,
+  "lon": -121.88,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "LC",
+  "name": "La Cruz",
+  "region": "Central California",
+  "lat": 35.71,
+  "lon": -121.33,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "SS",
+  "name": "San Simeon",
+  "region": "Central California",
+  "lat": 35.63,
+  "lon": -121.19,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "CM",
+  "name": "Cambria",
+  "region": "Central California",
+  "lat": 35.57,
+  "lon": -121.13,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "WR",
+  "name": "White Rock",
+  "region": "Central California",
+  "lat": 35.53,
+  "lon": -121.09,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "CO",
+  "name": "Cayucos",
+  "region": "Central California",
+  "lat": 35.43,
+  "lon": -120.95,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "LH",
+  "name": "Little Irish",
+  "region": "Central California",
+  "lat": 35.18,
+  "lon": -120.81,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "PS",
+  "name": "Point Sal",
+  "region": "Central California",
+  "lat": 34.87,
+  "lon": -120.63,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "PR",
+  "name": "Purisima",
+  "region": "Central California",
+  "lat": 34.73,
+  "lon": -120.63,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "QM",
+  "name": "Quemado",
+  "region": "Central California",
+  "lat": 34.47,
+  "lon": -120.13,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "CB",
+  "name": "Cojo Bay",
+  "region": "Southern California",
+  "lat": 34.44,
+  "lon": -120.42,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "NS",
+  "name": "Naples",
+  "region": "Southern California",
+  "lat": 34.42,
+  "lon": -119.95,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "IV",
+  "name": "IV Reef",
+  "region": "Southern California",
+  "lat": 34.4,
+  "lon": -119.88,
+  "group": "Galaxy Quest"
+ },
+ {
+  "id": "CH",
+  "name": "Cuyler Harbor",
+  "region": "Southern California",
+  "lat": 34.06,
+  "lon": -120.35,
+  "group": "Pacheco"
+ },
+ {
+  "id": "HP",
+  "name": "Harris Point",
+  "region": "Southern California",
+  "lat": 34.06,
+  "lon": -120.36,
+  "group": "Pacheco"
+ },
+ {
+  "id": "MA",
+  "name": "Matterhorn",
+  "region": "Southern California",
+  "lat": 33.73,
+  "lon": -119.16,
+  "group": "Kidd"
+ }
+]
