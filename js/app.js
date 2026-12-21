@@ -70,7 +70,7 @@ function describe(x) {
 
 /* ---------- state ---------- */
 const VIEWS = ['home', 'pycnopodia', 'vibrio', 'sites', 'methods', 'partners'];
-const S = { view: 'home', week: 0, region: 'ca', site: null, grid: 'v', mode: { home: 'latest', vibrio: 'week', pycnopodia: 'latest' }, playing: null };
+const S = { view: 'home', week: 0, region: 'ca', site: null, grid: 'v', sst: false, mode: { home: 'latest', vibrio: 'week', pycnopodia: 'latest' }, playing: null };
 const REG = {
   ca: { label: 'All of California', box: [-125.4, -116.6, 32.3, 42.2] },
   north: { label: 'Northern California', box: [-125.2, -121.4, 37.6, 42.1] },
@@ -100,7 +100,45 @@ function sym(t, r, size = 6, c = 0) {
 const icon = (t, r, c) => `<span class="ic"><svg viewBox="-10 -10 20 20" aria-hidden="true">${sym(t, r, 6, c)}</svg></span>`;
 
 /* ---------- map (Leaflet) ---------- */
-let map, layer;
+let map, layer, sstLayer, sstKey;
+
+/* Sea surface temperature layer. ERDDAP draws one day of MUR SST for the whole California box as a
+   transparent PNG, coloured on a fixed 8 to 22 °C scale so weeks can be compared by eye.
+   I use the Wednesday of the selected week (or the newest day if that's too recent). */
+const SST = {
+  base: 'https://coastwatch.pfeg.noaa.gov/erddap/griddap/jplMURSST41',
+  box: [-125.4, -116.6, 32.3, 42.2],
+  colorBar: 'BlueWhiteRed|C|Linear|8|22|7',
+  lag: 3   // days MUR runs behind
+};
+function sstDay() {
+  const t = Math.min(wkT(S.week) + 2 * DAY, Date.now() - SST.lag * DAY);
+  return iso(t);
+}
+function sstURL(kind, day) {
+  const b = SST.box;
+  const q = `analysed_sst[(${day}T09:00:00Z)][(${b[2]}):2:(${b[3]})][(${b[0]}):2:(${b[1]})]`;
+  return `${SST.base}.${kind}?${encodeURIComponent(q)}&.colorBar=${encodeURIComponent(SST.colorBar)}`;
+}
+function drawSST() {
+  if (!map) return;
+  const b = SST.box, day = sstDay();
+  if (!S.sst) { if (sstLayer) { map.removeLayer(sstLayer); sstLayer = null; } $('#sstNote') && ($('#sstNote').hidden = true); return; }
+  const url = sstURL('transparentPng', day);
+  if (sstLayer && sstLayer._url === url) return;
+  const next = L.imageOverlay(url, [[b[2], b[0]], [b[3], b[1]]], { opacity: 0.7, interactive: false, className: 'sst', alt: 'Sea surface temperature' });
+  next.on('load', () => {
+    if (!map) return;
+    if (next._url !== sstURL('transparentPng', sstDay()) || !S.sst) { map.removeLayer(next); return; }   // the slider moved on while this was loading
+    if (sstLayer && sstLayer !== next) map.removeLayer(sstLayer);
+    sstLayer = next;
+  });
+  next.on('error', () => { if (map) map.removeLayer(next); if ($('#sstNote')) $('#sstNote').innerHTML = 'Sea surface temperature could not be loaded from NOAA for this week. Try again in a minute.'; });
+  next.addTo(map).bringToBack();
+  if (!sstLayer) sstLayer = next;
+  const note = $('#sstNote');
+  if (note) { note.hidden = false; note.innerHTML = `<b>Sea surface temperature, ${fmtD(T(day))}</b> (°C, NASA JPL MUR via NOAA CoastWatch)<br><span class="sstbar"></span><span class="sstends"><span>8 or colder</span><span>15</span><span>22 or warmer</span></span>`; }
+}
 function mountMap() {
   if (map) { map.remove(); map = null; }
   const el = $('#map'); if (!el || !window.L) return;
@@ -112,6 +150,7 @@ function mountMap() {
   }).addTo(map);
   L.tileLayer(esri + 'Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 13 }).addTo(map);
   layer = L.layerGroup().addTo(map);
+  sstLayer = null;
   fitRegion();
 }
 function fitRegion() {
@@ -155,6 +194,7 @@ function options(v) {
   return `<form class="opts" onsubmit="return false">
     <div><label class="h" for="region">Area</label><select id="region">${Object.entries(REG).map(([k, o]) => `<option value="${k}"${k === S.region ? ' selected' : ''}>${o.label}</option>`).join('')}</select></div>
     ${v === 'home' ? '' : `<fieldset><legend>Show on map</legend><label class="r"><input type="radio" name="mode" value="week"${S.mode[v] === 'week' ? ' checked' : ''}> Selected week only</label><label class="r"><input type="radio" name="mode" value="latest"${S.mode[v] === 'latest' ? ' checked' : ''}> Most recent result at each site</label></fieldset>`}
+    <fieldset><legend>Layers</legend><label class="r"><input type="checkbox" id="sstToggle"${S.sst ? ' checked' : ''}> Sea surface temperature</label></fieldset>
     <div class="week"><label class="h" for="slider">Week</label>
       <div class="row"><output id="wkLabel" for="slider"></output><button type="button" class="btn" id="prev">&laquo; Earlier</button><button type="button" class="btn" id="next">Later &raquo;</button><button type="button" class="btn" id="play">Play</button><button type="button" class="btn" id="latest">Latest</button></div>
       <input type="range" id="slider" min="0" max="${NW - 1}" step="1" value="${S.week}">
@@ -246,7 +286,7 @@ function tally(t, mode) {
 
 /* ---------- pages ---------- */
 const TARGETS = { home: ['P', 'V'], vibrio: ['V'], pycnopodia: ['P'] };
-function mapFigure(v, caption) { return `<figure><div class="map" id="map" role="region" aria-label="Map of sampling sites. The same results are listed in the table on this page."></div>${keyList(TARGETS[v])}<figcaption>${caption}</figcaption></figure>`; }
+function mapFigure(v, caption) { return `<figure><div class="map" id="map" role="region" aria-label="Map of sampling sites. The same results are listed in the table on this page."></div><p class="sstnote" id="sstNote" hidden></p>${keyList(TARGETS[v])}<figcaption>${caption}</figcaption></figure>`; }
 function homeView() {
   return `<h2>Tracking sunflower sea stars and the bacterium behind sea star wasting disease</h2>
   <p>Sunflower sea stars (<i>Pycnopodia helianthoides</i>) were once common on the California coast. Beginning in 2013, sea star wasting disease killed most of them, and the species is now listed as critically endangered. In 2025, researchers identified a strain of the bacterium <i>Vibrio pectenicida</i> as a cause of the disease.</p>
@@ -310,6 +350,7 @@ function build() {
   $('#slider').addEventListener('input', e => { S.week = +e.target.value; refresh(); });
   $('#prev').onclick = () => setWeek(S.week - 1); $('#next').onclick = () => setWeek(S.week + 1); $('#latest').onclick = () => setWeek(NW - 1);
   $('#play').onclick = () => S.playing ? stop() : play();
+  $('#sstToggle').onchange = e => { S.sst = e.target.checked; drawSST(); };
   $('#region').onchange = e => { S.region = e.target.value; if (S.site && !inBox(SITE[S.site], REG[S.region].box)) S.site = null; fitRegion(); refresh(); };
   m.querySelectorAll('[name=mode]').forEach(b => b.onchange = () => { S.mode[v] = b.value; refresh(); });
   m.querySelectorAll('[name=grid]').forEach(b => b.onchange = () => { S.grid = b.value; refresh(); });
@@ -325,6 +366,7 @@ function refresh() {
   $('#status').innerHTML = v === 'home' ? `${when}, counting the most recent sample at each ${area} site: sunflower sea star eDNA was detected at <b>${P.det} of ${P.n}</b> sites tested, and <i>Vibrio pectenicida</i> at <b>${V.det} of ${V.n}</b>.`
     : `${when} in ${area}, ${line(v === 'vibrio' ? V : P, v === 'vibrio' ? '<i>Vibrio pectenicida</i>' : 'sunflower sea star eDNA')}.`;
   drawMap(tg, mode);
+  drawSST();
   $('#panel').innerHTML = sitePanel(tg);
   if ($('#grid')) { $('#grid').innerHTML = drawGrid(); $('#gridkey').innerHTML = gridKey(); }
   $('#table').innerHTML = resultTable(tg, mode);

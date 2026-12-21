@@ -100,3 +100,8 @@ figure .map { height: 560px; }
 .logos div img { max-width: 100%; max-height: 80px; object-fit: contain; }
 .logos div.has-logo { border-style: solid; border-color: var(--line); }
 .updated { font-size: 14px; color: var(--soft); }
+
+/* Sea surface temperature key. The gradient matches ERDDAP's BlueWhiteRed palette on 8 to 22 °C. */
+.sstnote { font-size: 14px; margin: 8px 0 0; max-width: 430px; }
+.sstbar { display: block; height: 12px; margin-top: 5px; border: 1px solid #8a949b; background: linear-gradient(to right, #0000ff, #ffffff, #ff0000); opacity: .85; }
+.sstends { display: flex; justify-content: space-between; font-size: 13px; color: var(--soft); }
