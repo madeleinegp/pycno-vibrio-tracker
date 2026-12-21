@@ -38,7 +38,11 @@ ROUND_TO = 2  # decimal places for published coordinates
 RESULTS = {"detected": "det", "positive": "det", "not detected": "nd", "negative": "nd",
            "pending": "pend", "inconclusive": "inc"}
 
-ERDDAP = "https://coastwatch.pfeg.noaa.gov/erddap/griddap/jplMURSST41.csv"
+# Two NOAA servers carry the same MUR dataset; if the first is down I try the second.
+ERDDAPS = ["https://coastwatch.pfeg.noaa.gov/erddap/griddap/jplMURSST41.csv",
+           "https://upwell.pfeg.noaa.gov/erddap/griddap/jplMURSST41.csv"]
+# ERDDAP turns away Python's default user agent, so I identify the tracker instead.
+UA = {"User-Agent": "pycno-vibrio-tracker/1.0 (+https://github.com/madeleinegp/pycno-vibrio-tracker)"}
 
 problems = []  # (tab, row, message)
 
@@ -204,21 +208,21 @@ def monday(d):
 
 
 def erddap_csv(query):
-    url = ERDDAP + "?" + query
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(url, timeout=120) as r:
-                text = r.read().decode()
-            rows = list(csv.reader(io.StringIO(text)))
-            return rows[2:]  # header + units
-        except urllib.error.HTTPError as e:
-            if e.code == 404:  # ERDDAP's answer for "no data in that box"
-                return []
-            print(f"ERDDAP error {e.code}; retrying", file=sys.stderr)
-        except OSError as e:
-            print(f"ERDDAP fetch failed ({e}); retrying", file=sys.stderr)
-        time.sleep(15 * (attempt + 1))
-    raise RuntimeError("ERDDAP unreachable")
+    for base in ERDDAPS:
+        for attempt in range(2):
+            try:
+                req = urllib.request.Request(base + "?" + query, headers=UA)
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    text = r.read().decode()
+                return list(csv.reader(io.StringIO(text)))[2:]  # skip header + units rows
+            except urllib.error.HTTPError as e:
+                if e.code == 404:  # ERDDAP's answer for "no data in that box"
+                    return []
+                print(f"ERDDAP error {e.code} from {base.split('/')[2]}; retrying", file=sys.stderr)
+            except OSError as e:
+                print(f"ERDDAP fetch failed from {base.split('/')[2]} ({e}); retrying", file=sys.stderr)
+            time.sleep(10 * (attempt + 1))
+    raise RuntimeError("no ERDDAP server answered")
 
 
 def latest_sst_date():
