@@ -53,17 +53,35 @@ def fetch_sheet():
     url, key = os.environ.get("SHEET_URL"), os.environ.get("SHEET_KEY")
     if not url or not key:
         sys.exit("SHEET_URL and SHEET_KEY aren't set, so there's nothing to fetch. Keeping the current data.")
-    full = url + ("&" if "?" in url else "?") + urllib.parse.urlencode({"key": key})
+    url = url.strip()
+    if not url.split("?")[0].endswith("/exec"):
+        print("::warning::SHEET_URL should be the web app URL ending in /exec (Deploy > Manage deployments), "
+              "not the Sheet or script editor address.")
+    full = url + ("&" if "?" in url else "?") + urllib.parse.urlencode({"key": key.strip()})
     for attempt in range(3):
         try:
             with urllib.request.urlopen(full, timeout=60) as r:
-                body = json.load(r)
-            if body.get("error"):
-                sys.exit(f"The Sheet refused the request ({body['error']}). Check SHEET_KEY.")
-            return body
-        except (OSError, ValueError) as e:
+                raw, final, ctype = r.read(), r.geturl(), r.headers.get("Content-Type", "")
+        except OSError as e:
             print(f"Sheet fetch failed ({e}); retrying", file=sys.stderr)
             time.sleep(10 * (attempt + 1))
+            continue
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            # Google sends an HTML page instead of JSON when the web app isn't open to the Action
+            host = urllib.parse.urlparse(final).netloc
+            if "accounts.google.com" in host:
+                why = ("Google sent a sign-in page. The web app's access needs to be 'Anyone'; a university "
+                       "account may only offer 'Anyone within <school>', which the Action can't use.")
+            else:
+                text = raw.decode("utf-8", "replace")
+                title = text.split("<title>")[1].split("</title>")[0] if "<title>" in text else "no title"
+                why = f"Got {ctype or 'unknown content'} from {host} instead of JSON (page title: {title})."
+            sys.exit(f"{why} Keeping the current data.")
+        if body.get("error"):
+            sys.exit(f"The Sheet refused the request ({body['error']}). Check SHEET_KEY.")
+        return body
     sys.exit("Couldn't reach the Sheet after 3 tries. Keeping the current data.")
 
 
