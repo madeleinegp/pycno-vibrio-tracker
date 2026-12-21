@@ -125,7 +125,7 @@ function drawMap(targets, mode) {
   const z = { det: 4, prev: 3, pend: 2, inc: 2, nd: 1 };
   for (const s of D.sites) {
     // The map only shows detections. Every other result is in the table under the map.
-    const st = targets.filter(t => BY[t][s.id]).map(t => [t, statusAt(s.id, t, S.week, mode)]).filter(([t, a]) => a && (a.r === 'det' || (a.r === 'prev' && t === 'P')));
+    const st = targets.filter(t => BY[t][s.id]).map(t => [t, statusAt(s.id, t, S.week, mode)]).filter(([, a]) => a && a.r === 'det');
     if (!st.length) continue;
     const both = st.length > 1;
     st.forEach(([t, a], i) => {
@@ -147,7 +147,6 @@ function keyList(targets) {
   if (targets.length > 1) h += `<li>${icon('P', 'det')}Sea star eDNA detected</li><li>${icon('V', 'det')}<i>Vibrio pectenicida</i> detected</li>`;
   else if (targets[0] === 'V') h += [1, 2, 3, 4].map(b => `<li><span class="ic"><svg viewBox="-12 -12 24 24" aria-hidden="true">${sym('V', 'det', 4 + b * 1.7, 10 ** (b + 3.5))}</svg></span>${BINS[b]} copies/L</li>`).join('');
   else h += `<li>${icon('P', 'det')}Detected</li>`;
-  if (targets.includes('P')) h += `<li>${icon('P', 'prev')}Sea star eDNA found on an earlier visit, not at the latest one</li>`;
   return `<ul class="key">${h}<li>Only detections are mapped. Sites where nothing was found are listed in the table below.</li></ul>`;
 }
 
@@ -264,7 +263,7 @@ function homeView() {
 function speciesView(v) {
   const P = v === 'pycnopodia', none = !P && !vRange();
   return `<h2>${P ? 'Sunflower sea star eDNA' : '<i>Vibrio pectenicida</i>'}</h2>
-  ${P ? `<p>Sea stars shed cells and DNA into the surrounding water. When a water sample contains sunflower sea star DNA, it suggests that one or more stars were nearby recently. Because the animals are now so rare, eDNA can find them in places where divers and tidepool surveys have not.</p><p>Most sites have been sampled once so far. Sites that are sampled again keep their full history: the map shows sites where sea star DNA was found, including on earlier visits, and the table lists every result.</p>`
+  ${P ? `<p>Sea stars shed cells and DNA into the surrounding water. When a water sample contains sunflower sea star DNA, it suggests that one or more stars were nearby recently. Because the animals are now so rare, eDNA can find them in places where divers and tidepool surveys have not.</p><p>Most sites have been sampled once so far. Sites that are sampled again keep their full history: the map shows sites where sea star DNA was found, and the table below it lists every result, including earlier visits.</p>`
       : `<p><i>Vibrio pectenicida</i> is a marine bacterium. A strain of it was identified in 2025 as a cause of sea star wasting disease. Partner groups collect seawater at fixed sites, many of them every week, and measure how much <i>V. pectenicida</i> DNA each sample contains.</p><p>Use the week control to move through time. Larger, darker circles mean more <i>V. pectenicida</i> DNA in the water that week.</p>`}
   ${none ? `<div class="notice">No <i>Vibrio pectenicida</i> results have been published yet. They will appear here automatically once partner labs add them.</div>` : ''}
   ${options(v)}
