@@ -107,7 +107,7 @@ let map, layer, sstLayer, sstKey;
    I use the Wednesday of the selected week (or the newest day if that's too recent). */
 const SST = {
   base: 'https://coastwatch.pfeg.noaa.gov/erddap/griddap/jplMURSST41',
-  box: [-125.4, -116.6, 32.3, 42.2],
+  box: [-130, -115, 29, 44],   // wider than California so the layer doesn't stop in open water
   colorBar: 'BlueWhiteRed|C|Linear|8|22|7',
   lag: 3   // days MUR runs behind
 };
@@ -118,7 +118,7 @@ function sstDay() {
 function sstURL(kind, day) {
   const b = SST.box;
   const q = `analysed_sst[(${day}T09:00:00Z)][(${b[2]}):2:(${b[3]})][(${b[0]}):2:(${b[1]})]`;
-  return `${SST.base}.${kind}?${encodeURIComponent(q)}&.colorBar=${encodeURIComponent(SST.colorBar)}`;
+  return `${SST.base}.${kind}?${encodeURIComponent(q)}&.colorBar=${encodeURIComponent(SST.colorBar)}&.size=${encodeURIComponent('750|750')}`;
 }
 function drawSST() {
   if (!map) return;
