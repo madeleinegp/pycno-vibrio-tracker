@@ -79,10 +79,18 @@ const REG = {
 };
 const inBox = (s, b) => s.lon >= b[0] && s.lon <= b[1] && s.lat >= b[2] && s.lat <= b[3];
 
-/* ---------- symbols: shape = what was tested, fill = result ---------- */
+/* ---------- symbols: shape = what was tested (star = sea star, circle = Vibrio), fill = result ---------- */
+function star(R) {
+  let d = '';
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? R * 0.45 : R, a = -Math.PI / 2 + i * Math.PI / 5;
+    d += (i ? 'L' : 'M') + (r * Math.cos(a)).toFixed(2) + ',' + (r * Math.sin(a)).toFixed(2);
+  }
+  return d + 'Z';
+}
 function sym(t, r, size = 6, c = 0) {
   const col = t === 'P' ? 'var(--pycno)' : 'var(--vibrio)';
-  const shape = extra => t === 'P' ? `<path d="M0,${-size - 1}L${size + 1},0L0,${size + 1}L${-size - 1},0Z" ${extra}/>` : `<circle r="${size}" ${extra}/>`;
+  const shape = extra => t === 'P' ? `<path d="${star(size + 2)}" ${extra}/>` : `<circle r="${size}" ${extra}/>`;
   if (r === 'det') return shape(`fill="${t === 'V' && c ? `var(--v${bin(c)})` : col}" stroke="${t === 'V' && c ? 'var(--v4)' : '#fff'}" stroke-width="1.2"`);
   if (r === 'nd') return shape(`fill="#fff" stroke="${col}" stroke-width="2"`);
   if (r === 'prev') return shape(`fill="#fff" stroke="${col}" stroke-width="2"`) + `<circle r="2" fill="${col}"/>`;
@@ -97,10 +105,12 @@ function mountMap() {
   if (map) { map.remove(); map = null; }
   const el = $('#map'); if (!el || !window.L) return;
   map = L.map(el, { scrollWheelZoom: false, zoomSnap: 0.25 });
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 13, subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  // Esri's ocean basemap: free with attribution, no API key, and it shows the coastline and bathymetry.
+  const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_';
+  L.tileLayer(esri + 'Base/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 13, attribution: 'Tiles &copy; Esri, GEBCO, NOAA, National Geographic, DeLorme, HERE, Geonames.org, and other contributors'
   }).addTo(map);
+  L.tileLayer(esri + 'Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 13 }).addTo(map);
   layer = L.layerGroup().addTo(map);
   fitRegion();
 }
@@ -114,11 +124,12 @@ function drawMap(targets, mode) {
   layer.clearLayers();
   const z = { det: 4, prev: 3, pend: 2, inc: 2, nd: 1 };
   for (const s of D.sites) {
-    const st = targets.filter(t => BY[t][s.id]).map(t => [t, statusAt(s.id, t, S.week, mode)]);
+    // The map only shows detections. Every other result is in the table under the map.
+    const st = targets.filter(t => BY[t][s.id]).map(t => [t, statusAt(s.id, t, S.week, mode)]).filter(([t, a]) => a && (a.r === 'det' || (a.r === 'prev' && t === 'P')));
     if (!st.length) continue;
     const both = st.length > 1;
     st.forEach(([t, a], i) => {
-      const r = a ? a.r : 'none', one = targets.length === 1, size = t === 'V' && r === 'det' && one ? 4 + bin(a.c) * 1.7 : 5.5, box = 2 * (size + 8);
+      const r = a ? a.r : 'none', one = targets.length === 1, size = t === 'V' && r === 'det' && one ? 4 + bin(a.c) * 1.7 : t === 'P' ? 7 : 5.5, box = 2 * (size + 8);
       const dx = both ? (i ? 6 : -6) : 0;
       const html = `<svg width="${box}" height="${box}" viewBox="${-box / 2} ${-box / 2} ${box} ${box}" aria-hidden="true">${s.id === S.site ? `<circle r="${size + 5}" fill="none" stroke="#000" stroke-width="2"/>` : ''}${sym(t, r, size, one && a ? a.c : 0)}</svg>`;
       const m = L.marker([s.lat, s.lon], {
@@ -133,10 +144,11 @@ function drawMap(targets, mode) {
 }
 function keyList(targets) {
   let h = '';
-  if (targets.length > 1) h += `<li>${icon('P', 'det')}Sea star eDNA detected</li><li>${icon('P', 'nd')}Sea star eDNA not detected</li><li>${icon('V', 'det')}Vibrio detected</li><li>${icon('V', 'nd')}Vibrio not detected</li>`;
-  else if (targets[0] === 'V') h += [1, 2, 3, 4].map(b => `<li><span class="ic"><svg viewBox="-12 -12 24 24" aria-hidden="true">${sym('V', 'det', 4 + b * 1.7, 10 ** (b + 3.5))}</svg></span>${BINS[b]} copies/L</li>`).join('') + `<li>${icon('V', 'nd')}Sampled, not detected</li>`;
-  else h += `<li>${icon('P', 'det')}Detected</li><li>${icon('P', 'nd')}Sampled, not detected</li><li>${icon('P', 'prev')}Not detected at latest visit, detected earlier</li>`;
-  return `<ul class="key">${h}<li>${icon(targets[0], 'pend')}Result pending or inconclusive</li></ul>`;
+  if (targets.length > 1) h += `<li>${icon('P', 'det')}Sea star eDNA detected</li><li>${icon('V', 'det')}<i>Vibrio pectenicida</i> detected</li>`;
+  else if (targets[0] === 'V') h += [1, 2, 3, 4].map(b => `<li><span class="ic"><svg viewBox="-12 -12 24 24" aria-hidden="true">${sym('V', 'det', 4 + b * 1.7, 10 ** (b + 3.5))}</svg></span>${BINS[b]} copies/L</li>`).join('');
+  else h += `<li>${icon('P', 'det')}Detected</li>`;
+  if (targets.includes('P')) h += `<li>${icon('P', 'prev')}Sea star eDNA found on an earlier visit, not at the latest one</li>`;
+  return `<ul class="key">${h}<li>Only detections are mapped. Sites where nothing was found are listed in the table below.</li></ul>`;
 }
 
 /* ---------- display options ---------- */
@@ -243,7 +255,7 @@ function homeView() {
   <h3>Current results</h3>
   <p id="status"></p>
   ${options('home')}
-  <div class="cols"><div>${mapFigure('home', 'Most recent result at each site. Diamonds are tests for sunflower sea star eDNA; circles are tests for <i>Vibrio pectenicida</i>. Filled symbols are detections.')}</div><div id="panel"></div></div>
+  <div class="cols"><div>${mapFigure('home', 'Most recent result at each site. Stars are sunflower sea star eDNA detections; circles are <i>Vibrio pectenicida</i> detections.')}</div><div id="panel"></div></div>
   <div class="notice"><b>Reading these results.</b> A detection of <i>Vibrio pectenicida</i> in seawater does not mean sea stars at that site are diseased. A result of "not detected" does not prove that sea stars or the bacterium are absent. See <a href="#methods">Methods</a> before drawing conclusions from these data.</div>
   <div id="table"></div>
   <h3>Using these data</h3>
@@ -252,12 +264,12 @@ function homeView() {
 function speciesView(v) {
   const P = v === 'pycnopodia', none = !P && !vRange();
   return `<h2>${P ? 'Sunflower sea star eDNA' : '<i>Vibrio pectenicida</i>'}</h2>
-  ${P ? `<p>Sea stars shed cells and DNA into the surrounding water. When a water sample contains sunflower sea star DNA, it suggests that one or more stars were nearby recently. Because the animals are now so rare, eDNA can find them in places where divers and tidepool surveys have not.</p><p>Most sites have been sampled once so far. Sites that are sampled again keep their full history: the map shows the most recent result, and marks any site where sea star DNA was found on an earlier visit.</p>`
+  ${P ? `<p>Sea stars shed cells and DNA into the surrounding water. When a water sample contains sunflower sea star DNA, it suggests that one or more stars were nearby recently. Because the animals are now so rare, eDNA can find them in places where divers and tidepool surveys have not.</p><p>Most sites have been sampled once so far. Sites that are sampled again keep their full history: the map shows sites where sea star DNA was found, including on earlier visits, and the table lists every result.</p>`
       : `<p><i>Vibrio pectenicida</i> is a marine bacterium. A strain of it was identified in 2025 as a cause of sea star wasting disease. Partner groups collect seawater at fixed sites, many of them every week, and measure how much <i>V. pectenicida</i> DNA each sample contains.</p><p>Use the week control to move through time. Larger, darker circles mean more <i>V. pectenicida</i> DNA in the water that week.</p>`}
   ${none ? `<div class="notice">No <i>Vibrio pectenicida</i> results have been published yet. They will appear here automatically once partner labs add them.</div>` : ''}
   ${options(v)}
   <p id="status"></p>
-  <div class="cols"><div>${mapFigure(v, P ? 'Sunflower sea star eDNA results by site.' : '<i>Vibrio pectenicida</i> results by site. Circle size and shade show the highest concentration that week, in gene copies per litre.')}</div><div id="panel"></div></div>
+  <div class="cols"><div>${mapFigure(v, P ? 'Sites where sunflower sea star eDNA was detected.' : 'Sites where <i>Vibrio pectenicida</i> was detected. Circle size and shade show the highest concentration that week, in gene copies per litre.')}</div><div id="panel"></div></div>
   ${P || none ? '' : `<h3>All sites through time</h3><p>Each row is a site, ordered north to south. Each square is one week.</p><form class="opts" onsubmit="return false" style="margin-top:0"><fieldset><legend>Show</legend><label class="r"><input type="radio" name="grid" value="v"${S.grid === 'v' ? ' checked' : ''}> <i>Vibrio pectenicida</i> (copies/L)</label><label class="r"><input type="radio" name="grid" value="t"${S.grid === 't' ? ' checked' : ''}> Sea surface temperature</label></fieldset></form><div class="scroll" id="grid"></div><div id="gridkey"></div>`}
   <div id="table" style="margin-top:20px"></div>`;
 }
