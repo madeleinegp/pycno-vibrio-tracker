@@ -267,16 +267,16 @@ function drawGrid(t) {
     h += `<text class="mk" data-site="${s.id}" x="${lx - 9}" y="${y + 13}" text-anchor="end" font-size="12.5" font-weight="${s.id === S.site ? 'bold' : 'normal'}" fill="#1d2b33">${esc(s.name.length > 28 ? s.name.slice(0, 27) + '…' : s.name)}</text>`;
     for (let i = 0; i < n; i++) {
       const x = lx + i * cw, w = w0 + i;
-      if (temp) { const v = TEMP[s.id] && TEMP[s.id][w]; if (v != null) h += `<rect class="mk" data-site="${s.id}" data-w="${w}" data-temp="${v}" x="${x}" y="${y}" width="${cw - 2}" height="${ch - 2}" rx="2" fill="rgb(${sstColor(v)})"/>`; continue; }
+      if (temp) { const v = TEMP[s.id] && TEMP[s.id][w]; if (v != null) h += `<rect class="mk" data-site="${s.id}" data-w="${w}" data-temp="${v}" x="${x}" y="${y}" width="${cw - 2}" height="${ch - 2}" fill="rgb(${sstColor(v)})"/>`; continue; }
       const a = statusAt(s.id, t, w, 'week');
       if (!a) { h += `<circle cx="${x + cw / 2 - 1}" cy="${y + 8.5}" r="1" fill="#c3ccd2"/>`; continue; }
       const det = a.r === 'det', inset = det ? 0 : .75, fill = t === 'V' ? `var(--v${bin(a.c)})` : 'var(--pycno)', line = t === 'V' ? 'var(--vibrio)' : 'var(--pycno)';
-      h += `<rect class="mk" data-site="${s.id}" data-w="${w}" data-t="${t}" x="${x + inset}" y="${y + inset}" width="${cw - 2 - 2 * inset}" height="${ch - 2 - 2 * inset}" rx="2" ${det ? `fill="${fill}"` : a.r === 'nd' ? `fill="#fff" stroke="${line}" stroke-width="1.5"` : 'fill="#fff" stroke="#666" stroke-dasharray="2 2"'}/>`;
+      h += `<rect class="mk" data-site="${s.id}" data-w="${w}" data-t="${t}" x="${x + inset}" y="${y + inset}" width="${cw - 2 - 2 * inset}" height="${ch - 2 - 2 * inset}" ${det ? `fill="${fill}"` : a.r === 'nd' ? `fill="#fff" stroke="${line}" stroke-width="1.5"` : 'fill="#fff" stroke="#666" stroke-dasharray="2 2"'}/>`;
       const cnt = BY[t][s.id].filter(x => x.w === w).length;
       if (cnt > 1) h += `<text x="${x + cw / 2 - 1}" y="${y + 12.5}" text-anchor="middle" font-size="10" fill="${det && (t === 'P' || bin(a.c) > 2) ? '#fff' : '#1d2b33'}" pointer-events="none">${cnt}</text>`;
     }
   });
-  if (S.week >= w0 && S.week <= w1) h += `<rect x="${lx + (S.week - w0) * cw - 1.5}" y="${ty - 4}" width="${cw + 1}" height="${rows.length * ch + 6}" rx="3" fill="none" stroke="#10222e" stroke-width="1.5" pointer-events="none"/>`;
+  if (S.week >= w0 && S.week <= w1) h += `<rect x="${lx + (S.week - w0) * cw - 1.5}" y="${ty - 4}" width="${cw + 1}" height="${rows.length * ch + 6}" fill="none" stroke="#10222e" stroke-width="1.5" pointer-events="none"/>`;
   return h + '</svg>';
 }
 function gridKey(t) {
