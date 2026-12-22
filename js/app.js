@@ -191,7 +191,8 @@ function readSST(e) {
 function mountMap() {
   if (map) { map.remove(); map = null; }
   const el = $('#map'); if (!el || !window.L) return;
-  map = L.map(el, { scrollWheelZoom: false, zoomSnap: 0.25 });
+  // whole zoom steps keep the tiles free of hairline seams; small screens need the in-between steps to fit the coast
+  map = L.map(el, { scrollWheelZoom: false, zoomSnap: el.clientHeight >= 560 ? 1 : 0.25 });
   // Esri's ocean basemap: free with attribution, no API key, and it shows the coastline and bathymetry.
   const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_';
   L.tileLayer(esri + 'Base/MapServer/tile/{z}/{y}/{x}', {
