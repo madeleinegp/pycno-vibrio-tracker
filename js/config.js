@@ -10,13 +10,14 @@ const CONFIG = {
   CONTACT_EMAIL: "",
 
   // Partner institutions. Add a logo file to images/partners/ and set `logo` to its path.
-  // Entries without a logo show as a labelled box until I have the file.
+  // Entries without a logo show the name on its own until I have the file.
   PARTNERS: [
     { name: "University of California, Los Angeles", logo: "", url: "" },
     { name: "California Academy of Sciences", logo: "", url: "" },
     { name: "The Nature Conservancy", logo: "", url: "" },
     { name: "Sunflower Star Laboratory", logo: "", url: "" },
     { name: "Stanford University", logo: "", url: "" },
-    { name: "Cal Poly Humboldt", logo: "", url: "" }
+    { name: "Cal Poly Humboldt", logo: "", url: "" },
+    { name: "NOAA PMEL OMICS", logo: "", url: "" }
   ]
 };

@@ -56,8 +56,6 @@ function statusAt(id, t, w, mode) {
 }
 const bin = c => c < 1e4 ? 1 : c < 1e5 ? 2 : c < 1e6 ? 3 : 4;
 const BINS = ['', 'under 10,000', '10,000 to 100,000', '100,000 to 1 million', 'over 1 million'];
-const tbin = v => v < 12 ? 1 : v < 14 ? 2 : v < 16 ? 3 : v < 18 ? 4 : 5;
-const TB = ['', 'under 12', '12 to 14', '14 to 16', '16 to 18', '18 and over'];
 const NAME = { P: 'Sunflower sea star eDNA', V: 'Vibrio pectenicida' };
 const RES = { det: 'Detected', nd: 'Not detected', pend: 'Result pending', inc: 'Inconclusive', prev: 'Not detected (detected on an earlier visit)' };
 function describe(x) {
@@ -72,7 +70,7 @@ function describe(x) {
 const VIEWS = ['home', 'pycnopodia', 'vibrio', 'sites', 'methods', 'partners'];
 const S = { view: 'home', week: 0, region: 'ca', site: null, grid: 'v', sst: false, mode: { home: 'latest', vibrio: 'week', pycnopodia: 'latest' }, playing: null };
 const REG = {
-  ca: { label: 'All of California', box: [-125.4, -116.6, 32.3, 42.2] },
+  ca: { label: 'All of California', box: [-125, -117, 32.5, 42] },
   north: { label: 'Northern California', box: [-125.2, -121.4, 37.6, 42.1] },
   central: { label: 'Central California', box: [-123.4, -119.4, 34.3, 37.9] },
   south: { label: 'Southern California', box: [-121.2, -116.8, 32.4, 34.75] }
@@ -102,43 +100,94 @@ const icon = (t, r, c) => `<span class="ic"><svg viewBox="-10 -10 20 20" aria-hi
 /* ---------- map (Leaflet) ---------- */
 let map, layer, sstLayer, sstKey;
 
-/* Sea surface temperature layer. ERDDAP draws one day of MUR SST for the whole California box as a
-   transparent PNG, coloured on a fixed 8 to 22 °C scale so weeks can be compared by eye.
-   I use the Wednesday of the selected week (or the newest day if that's too recent). */
+/* Sea surface temperature layer. NASA GIBS serves daily MUR SST as ordinary map tiles, so it lines up with
+   the coast at any zoom. I turn each tile's colours back into degrees and repaint them on a fixed 8 to 22 °C
+   scale, so weeks can be compared by eye and the temperature can be read under the mouse. */
 const SST = {
-  base: 'https://coastwatch.pfeg.noaa.gov/erddap/griddap/jplMURSST41',
-  box: [-130, -115, 29, 44],   // wider than California so the layer doesn't stop in open water
-  colorBar: 'BlueWhiteRed|C|Linear|8|22|7',
+  tiles: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GHRSST_L4_MUR_Sea_Surface_Temperature/default/',
+  colormap: 'https://gibs.earthdata.nasa.gov/colormaps/v1.3/GHRSST_Sea_Surface_Temperature.xml',
+  stops: [[8, '#27357a'], [10.5, '#2b6cb0'], [12.5, '#3fa7b5'], [14.5, '#a8d8a8'], [16, '#f4e9a0'], [18, '#f3a64f'], [20, '#d9533b'], [22, '#8e1b3a']],
   lag: 3   // days MUR runs behind
 };
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function sstColor(v) {
+  const s = SST.stops, c = Math.max(s[0][0], Math.min(s[s.length - 1][0], v));
+  let i = 1; while (s[i][0] < c) i++;
+  const f = (c - s[i - 1][0]) / (s[i][0] - s[i - 1][0]), p = hex(s[i - 1][1]), q = hex(s[i][1]);
+  return p.map((x, k) => Math.round(x + (q[k] - x) * f));
+}
+let scaleLoad;
+function sstScale() {   // GIBS colour -> °C, read once from the layer's published colour map
+  return scaleLoad ||= fetch(SST.colormap).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }).then(x => {
+    const m = new Map();
+    new DOMParser().parseFromString(x, 'application/xml').querySelectorAll('ColorMapEntry[sourceValue]').forEach(e => {
+      const [lo, hi] = e.getAttribute('sourceValue').replace(/[\[\]()]/g, '').split(',').map(Number);
+      const v = Number.isFinite(lo) ? (Number.isFinite(hi) ? (lo + hi) / 2 : lo) : hi;
+      const [r, g, b] = e.getAttribute('rgb').split(',').map(Number);
+      m.set(r << 16 | g << 8 | b, v);
+    });
+    return m;
+  }).catch(err => { scaleLoad = null; throw err; });
+}
+function sstTiles(day) {
+  const Layer = L.GridLayer.extend({
+    createTile(c, done) {
+      const tile = document.createElement('canvas'); tile.width = tile.height = 256;
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      const fail = () => { sstFailed(day); done(null, tile); };
+      img.onload = () => sstScale().then(scale => {
+        const g = tile.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, 256, 256), px = d.data, temps = new Float32Array(65536).fill(NaN);
+        for (let i = 0; i < 65536; i++) {
+          if (!px[4 * i + 3]) continue;
+          const v = scale.get(px[4 * i] << 16 | px[4 * i + 1] << 8 | px[4 * i + 2]);
+          if (v === undefined) { px[4 * i + 3] = 0; continue; }
+          temps[i] = v; px.set(sstColor(v), 4 * i);
+        }
+        g.putImageData(d, 0, 0); tile.temps = temps; done(null, tile);
+      }).catch(fail);
+      img.onerror = fail;
+      img.src = `${SST.tiles}${day}/GoogleMapsCompatible_Level7/${c.z}/${c.y}/${c.x}.png`;
+      return tile;
+    }
+  });
+  const layer = new Layer({ maxNativeZoom: 7, maxZoom: 13, opacity: 0.82, zIndex: 2, bounds: [[27, -135], [46, -114]], attribution: 'SST: NASA JPL MUR via NASA GIBS' });
+  layer.day = day;
+  return layer;
+}
 function sstDay() {
   const t = Math.min(wkT(S.week) + 2 * DAY, Date.now() - SST.lag * DAY);
   return iso(t);
 }
-function sstURL(kind, day) {
-  const b = SST.box;
-  const q = `analysed_sst[(${day}T09:00:00Z)][(${b[2]}):2:(${b[3]})][(${b[0]}):2:(${b[1]})]`;
-  return `${SST.base}.${kind}?${encodeURIComponent(q)}&.colorBar=${encodeURIComponent(SST.colorBar)}&.size=${encodeURIComponent('750|750')}`;
+function sstFailed(day) {
+  const n = $('#sstNote'); if (n && S.sst && day === sstDay()) n.innerHTML = 'Sea surface temperature could not be loaded for this week. Try again in a minute.';
 }
 function drawSST() {
   if (!map) return;
-  const b = SST.box, day = sstDay();
-  if (!S.sst) { if (sstLayer) { map.removeLayer(sstLayer); sstLayer = null; } $('#sstNote') && ($('#sstNote').hidden = true); return; }
-  const url = sstURL('transparentPng', day);
-  if (sstLayer && sstLayer._url === url) return;
-  const next = L.imageOverlay(url, [[b[2], b[0]], [b[3], b[1]]], { opacity: 0.7, interactive: false, className: 'sst', alt: 'Sea surface temperature' });
-  next.on('load', () => {
-    if (!map) return;
-    if (next._url !== sstURL('transparentPng', sstDay()) || !S.sst) { map.removeLayer(next); return; }   // the slider moved on while this was loading
-    if (sstLayer && sstLayer !== next) map.removeLayer(sstLayer);
-    sstLayer = next;
-  });
-  next.on('error', () => { if (map) map.removeLayer(next); if ($('#sstNote')) $('#sstNote').innerHTML = 'Sea surface temperature could not be loaded from NOAA for this week. Try again in a minute.'; });
-  next.addTo(map).bringToBack();
-  if (!sstLayer) sstLayer = next;
   const note = $('#sstNote');
-  if (note) { note.hidden = false; note.innerHTML = `<b>Sea surface temperature, ${fmtD(T(day))}</b> (°C, NASA JPL MUR via NOAA CoastWatch)<br><span class="sstbar"></span><span class="sstends"><span>8 or colder</span><span>15</span><span>22 or warmer</span></span>`; }
+  if (!S.sst) { if (sstLayer) { map.removeLayer(sstLayer); sstLayer = null; } if (note) note.hidden = true; return; }
+  const day = sstDay();
+  if (sstLayer && sstLayer.day === day) return;
+  const old = sstLayer, next = sstTiles(day);
+  sstLayer = next;
+  // keep last week's picture up until the new one has arrived, so playing through weeks doesn't flash
+  next.once('load', () => { if (old && map) map.removeLayer(old); });
+  next.addTo(map);
+  if (note) {
+    const span = SST.stops[SST.stops.length - 1][0] - SST.stops[0][0];
+    const grad = SST.stops.map(([v, c]) => `${c} ${((v - SST.stops[0][0]) / span * 100).toFixed(1)}%`).join(',');
+    note.hidden = false;
+    note.innerHTML = `<b>Sea surface temperature, ${fmtD(T(day))}</b><br><span class="sstbar" style="background:linear-gradient(to right,${grad})"></span><span class="sstends"><span>8 °C or colder</span><span>15 °C</span><span>22 °C or warmer</span></span><span class="sstread" id="sstRead">Point at the water to read the temperature.</span>`;
+  }
 }
+function readSST(e) {
+  const out = $('#sstRead'); if (!out || !sstLayer || sstLayer._tileZoom === undefined) return;
+  const z = sstLayer._tileZoom, p = map.project(e.latlng, z), c = p.divideBy(256).floor();
+  const t = sstLayer._tiles[`${c.x}:${c.y}:${z}`], temps = t && t.el.temps;
+  const v = temps ? temps[Math.floor(p.y - c.y * 256) * 256 + Math.floor(p.x - c.x * 256)] : NaN;
+  out.textContent = Number.isNaN(v) ? 'Point at the water to read the temperature.' : `At the pointer: ${v.toFixed(1)} °C`;
+}
+
 function mountMap() {
   if (map) { map.remove(); map = null; }
   const el = $('#map'); if (!el || !window.L) return;
@@ -150,13 +199,14 @@ function mountMap() {
   }).addTo(map);
   L.tileLayer(esri + 'Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 13 }).addTo(map);
   layer = L.layerGroup().addTo(map);
+  map.on('mousemove click', readSST);
   sstLayer = null;
   fitRegion();
 }
 function fitRegion() {
   if (!map) return;
   const b = REG[S.region].box;
-  map.fitBounds([[b[2], b[0]], [b[3], b[1]]]);
+  map.fitBounds([[b[2], b[0]], [b[3], b[1]]], { padding: [4, 4] });
 }
 function drawMap(targets, mode) {
   if (!map) return;
@@ -168,7 +218,7 @@ function drawMap(targets, mode) {
     if (!st.length) continue;
     const both = st.length > 1;
     st.forEach(([t, a], i) => {
-      const r = a ? a.r : 'none', one = targets.length === 1, size = t === 'V' && r === 'det' && one ? 4 + bin(a.c) * 1.7 : t === 'P' ? 7 : 5.5, box = 2 * (size + 8);
+      const r = a ? a.r : 'none', one = targets.length === 1, size = t === 'V' && r === 'det' && one ? 4 + bin(a.c) * 1.7 : t === 'P' ? 9 : 7, box = 2 * (size + 8);
       const dx = both ? (i ? 6 : -6) : 0;
       const html = `<svg width="${box}" height="${box}" viewBox="${-box / 2} ${-box / 2} ${box} ${box}" aria-hidden="true">${s.id === S.site ? `<circle r="${size + 5}" fill="none" stroke="#000" stroke-width="2"/>` : ''}${sym(t, r, size, one && a ? a.c : 0)}</svg>`;
       const m = L.marker([s.lat, s.lon], {
@@ -202,41 +252,50 @@ function options(v) {
   </form>`;
 }
 
-/* ---------- site-by-week grid (Vibrio or temperature) ---------- */
-function vRange() { const ws = D.samples.filter(x => x.t === 'V').map(x => x.w); return ws.length ? [Math.min(...ws), Math.max(...ws)] : null; }
-function drawGrid() {
-  const rg = vRange(); if (!rg) return '';
-  const R = REG[S.region], rows = D.sites.filter(s => BY.V[s.id] && inBox(s, R.box)).sort((a, b) => b.lat - a.lat), [w0, w1] = rg, temp = S.grid === 't';
-  const cw = 18, ch = 18, lx = 190, ty = 30, n = w1 - w0 + 1, W = lx + n * cw + 6, H = ty + rows.length * ch + 6;
-  let h = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${temp ? 'Sea surface temperature' : 'Vibrio results'} for each site, north to south, by week.">`, lastM = -1;
-  for (let i = 0; i < n; i++) { const d = new Date(wkT(w0 + i)); if (d.getUTCMonth() !== lastM) { lastM = d.getUTCMonth(); h += `<text x="${lx + i * cw}" y="13" font-size="12" fill="#555">${d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}</text><line x1="${lx + i * cw - 1}" x2="${lx + i * cw - 1}" y1="18" y2="${H}" stroke="#ccc"/>`; } }
+/* ---------- site-by-week history grid (results or temperature) ---------- */
+function range(t) { const ws = D.samples.filter(x => x.t === t).map(x => x.w); return ws.length ? [Math.min(...ws), Math.max(...ws)] : null; }
+function drawGrid(t) {
+  const rg = range(t); if (!rg) return '';
+  const R = REG[S.region], rows = D.sites.filter(s => BY[t][s.id] && inBox(s, R.box)).sort((a, b) => b.lat - a.lat), [w0, w1] = rg, temp = S.grid === 't';
+  const lx = 200, ty = 30, n = w1 - w0 + 1, cw = Math.max(18, Math.min(38, Math.floor((880 - lx) / n))), ch = 19, W = lx + n * cw + 6, H = ty + rows.length * ch + 6;
+  let h = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${temp ? 'Sea surface temperature' : 'Results'} for each site, north to south, by week.">`, lastM = -1;
+  for (let i = 0; i < n; i++) { const d = new Date(wkT(w0 + i)); if (d.getUTCMonth() !== lastM) { lastM = d.getUTCMonth(); h += `<text x="${lx + i * cw}" y="13" font-size="12" fill="#55646e">${d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}</text><line x1="${lx + i * cw - 1}" x2="${lx + i * cw - 1}" y1="18" y2="${H}" stroke="#d5dde2"/>`; } }
   rows.forEach((s, r) => {
     const y = ty + r * ch;
-    h += `<text class="mk" data-site="${s.id}" x="${lx - 8}" y="${y + 13}" text-anchor="end" font-size="12.5" font-weight="${s.id === S.site ? 'bold' : 'normal'}" fill="#222">${esc(s.name.length > 26 ? s.name.slice(0, 25) + '…' : s.name)}</text>`;
+    if (r % 2) h += `<rect x="0" y="${y - 1}" width="${W}" height="${ch}" fill="#f4f7f8"/>`;
+    h += `<text class="mk" data-site="${s.id}" x="${lx - 9}" y="${y + 13}" text-anchor="end" font-size="12.5" font-weight="${s.id === S.site ? 'bold' : 'normal'}" fill="#1d2b33">${esc(s.name.length > 28 ? s.name.slice(0, 27) + '…' : s.name)}</text>`;
     for (let i = 0; i < n; i++) {
-      const cx = lx + i * cw, w = w0 + i;
-      if (temp) { const v = TEMP[s.id] && TEMP[s.id][w]; if (v != null) h += `<rect class="mk" data-site="${s.id}" data-w="${w}" data-temp="${v}" x="${cx}" y="${y}" width="${cw - 2}" height="${ch - 2}" fill="var(--t${tbin(v)})"/>`; continue; }
-      const a = statusAt(s.id, 'V', w, 'week');
-      if (!a) { h += `<circle cx="${cx + 8}" cy="${y + 8}" r="1" fill="#bbb"/>`; continue; }
-      const det = a.r === 'det', inset = det ? 0 : .75;
-      h += `<rect class="mk" data-site="${s.id}" data-w="${w}" x="${cx + inset}" y="${y + inset}" width="${cw - 2 - 2 * inset}" height="${ch - 2 - 2 * inset}" ${det ? `fill="var(--v${bin(a.c)})"` : a.r === 'nd' ? 'fill="#fff" stroke="var(--vibrio)" stroke-width="1.5"' : 'fill="#fff" stroke="#666" stroke-dasharray="2 2"'}/>`;
-      const cnt = BY.V[s.id].filter(x => x.w === w).length;
-      if (cnt > 1) h += `<text x="${cx + 8}" y="${y + 12}" text-anchor="middle" font-size="10" fill="${det && bin(a.c) > 2 ? '#fff' : '#222'}" pointer-events="none">${cnt}</text>`;
+      const x = lx + i * cw, w = w0 + i;
+      if (temp) { const v = TEMP[s.id] && TEMP[s.id][w]; if (v != null) h += `<rect class="mk" data-site="${s.id}" data-w="${w}" data-temp="${v}" x="${x}" y="${y}" width="${cw - 2}" height="${ch - 2}" rx="2" fill="rgb(${sstColor(v)})"/>`; continue; }
+      const a = statusAt(s.id, t, w, 'week');
+      if (!a) { h += `<circle cx="${x + cw / 2 - 1}" cy="${y + 8.5}" r="1" fill="#c3ccd2"/>`; continue; }
+      const det = a.r === 'det', inset = det ? 0 : .75, fill = t === 'V' ? `var(--v${bin(a.c)})` : 'var(--pycno)', line = t === 'V' ? 'var(--vibrio)' : 'var(--pycno)';
+      h += `<rect class="mk" data-site="${s.id}" data-w="${w}" data-t="${t}" x="${x + inset}" y="${y + inset}" width="${cw - 2 - 2 * inset}" height="${ch - 2 - 2 * inset}" rx="2" ${det ? `fill="${fill}"` : a.r === 'nd' ? `fill="#fff" stroke="${line}" stroke-width="1.5"` : 'fill="#fff" stroke="#666" stroke-dasharray="2 2"'}/>`;
+      const cnt = BY[t][s.id].filter(x => x.w === w).length;
+      if (cnt > 1) h += `<text x="${x + cw / 2 - 1}" y="${y + 12.5}" text-anchor="middle" font-size="10" fill="${det && (t === 'P' || bin(a.c) > 2) ? '#fff' : '#1d2b33'}" pointer-events="none">${cnt}</text>`;
     }
   });
-  if (S.week >= w0 && S.week <= w1) h += `<rect x="${lx + (S.week - w0) * cw - 1.5}" y="${ty - 4}" width="${cw + 1}" height="${rows.length * ch + 6}" fill="none" stroke="#000" stroke-width="1.5" pointer-events="none"/>`;
+  if (S.week >= w0 && S.week <= w1) h += `<rect x="${lx + (S.week - w0) * cw - 1.5}" y="${ty - 4}" width="${cw + 1}" height="${rows.length * ch + 6}" rx="3" fill="none" stroke="#10222e" stroke-width="1.5" pointer-events="none"/>`;
   return h + '</svg>';
 }
-function gridKey() {
-  return S.grid === 't' ? `<ul class="key">${[1, 2, 3, 4, 5].map(b => `<li><span class="sw" style="background:var(--t${b})"></span>${TB[b]} °C</li>`).join('')}</ul>`
-    : `<ul class="key">${[1, 2, 3, 4].map(b => `<li><span class="sw" style="background:var(--v${b})"></span>${BINS[b]}</li>`).join('')}<li><span class="sw" style="background:#fff;border:1.5px solid var(--vibrio)"></span>sampled, not detected</li><li>A number in a square is how many samples were taken that week; the shade shows the highest value.</li></ul>`;
+function gridKey(t) {
+  const sw = (bg, border) => `<span class="sw" style="background:${bg}${border ? `;border:1.5px solid ${border}` : ''}"></span>`;
+  if (S.grid === 't') return `<ul class="key">${[10, 12, 14, 16, 18, 20].map(v => `<li>${sw(`rgb(${sstColor(v)})`)}${v} °C</li>`).join('')}</ul>`;
+  const found = t === 'V' ? [1, 2, 3, 4].map(b => `<li>${sw(`var(--v${b})`)}${BINS[b]} copies/L</li>`).join('') : `<li>${sw('var(--pycno)')}detected</li>`;
+  return `<ul class="key">${found}<li>${sw('#fff', `var(--${t === 'V' ? 'vibrio' : 'pycno'})`)}sampled, not detected</li><li>A number in a square is how many samples were taken that week.</li></ul>`;
 }
 
 /* ---------- site detail ---------- */
 function sitePanel(targets) {
   const s = SITE[S.site];
-  if (!s) return `<h3 style="margin-top:0">Site details</h3><p>Select a site on the map or in the table to see all of its results.</p>`;
-  let h = `<h3 style="margin-top:0">${esc(s.name)}</h3><p class="small">${esc(s.region)}${s.group ? '. Sampled by ' + esc(s.group) : ''}.</p>`;
+  if (!s) {
+    const found = D.sites.filter(s => inBox(s, REG[S.region].box)).sort((a, b) => b.lat - a.lat)
+      .flatMap(s => targets.filter(t => BY[t][s.id]).map(t => [s, t, statusAt(s.id, t, S.week, S.mode[S.view])]))
+      .filter(([, , a]) => a && a.r === 'det');
+    return `<h3>Detections on the map</h3><p class="small">Select a site here, on the map, or in the table to see all of its results.</p>` +
+      (found.length ? `<ul class="found">${found.map(([s, t, a]) => `<li data-site="${s.id}" tabindex="0">${icon(t, 'det', a.c)}<span><b>${esc(s.name)}</b><small>${t === 'P' ? 'Sea star eDNA' : 'Vibrio'}, ${fmtD(T(a.d))}</small></span></li>`).join('')}</ul>` : `<p class="small">Nothing was detected in this selection.</p>`);
+  }
+  let h = `<h3>${esc(s.name)}</h3><p class="small">${esc(s.region)}${s.group ? '. Sampled by ' + esc(s.group) : ''}.</p>`;
   for (const t of targets) {
     if (!BY[t][s.id]) continue; const a = statusAt(s.id, t, S.week, 'latest');
     h += `<p>${icon(t, a ? a.r : 'none', a && a.c)} <b>${t === 'V' ? '<i>Vibrio pectenicida</i>' : NAME[t]}:</b> ${a ? describe(a) + `, ${fmtD(T(a.d))}.` + (a.visits > 1 ? ` Detected in ${a.detVisits} of ${a.visits} sampling weeks to date.` : '') : 'not sampled as of this week.'}</p>`;
@@ -246,7 +305,7 @@ function sitePanel(targets) {
   return h;
 }
 function vibrioCharts(s) {
-  const a = BY.V[s.id], [w0, w1] = vRange(), W = 560, L = 84, Rm = 12, pw = W - L - Rm, X = w => L + (w - w0 + .5) / (w1 - w0 + 1) * pw;
+  const a = BY.V[s.id], [w0, w1] = range('V'), W = 560, L = 84, Rm = 12, pw = W - L - Rm, X = w => L + (w - w0 + .5) / (w1 - w0 + 1) * pw;
   const months = y => { let o = '', m = -1; for (let w = w0; w <= w1; w++) { const d = new Date(wkT(w)); if (d.getUTCMonth() !== m) { m = d.getUTCMonth(); o += `<text x="${X(w) - 7}" y="${y}" font-size="12" fill="#555">${d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}</text>`; } } return o; };
   const cur = H => S.week >= w0 && S.week <= w1 ? `<line x1="${X(S.week)}" x2="${X(S.week)}" y1="4" y2="${H}" stroke="#000" stroke-dasharray="3 2"/>` : '';
   const H1 = 196, top = 10, bot = 140, Y = c => bot - (Math.log10(Math.max(c, 1e3)) - 3) / 4 * (bot - top), ndY = 164;
@@ -261,8 +320,8 @@ function vibrioCharts(s) {
     const vals = pts.map(w => tv[w]), H2 = 132, lo = Math.floor(Math.min(...vals) - .5), hi = Math.ceil(Math.max(...vals) + .5), Y2 = v => 100 - (v - lo) / (hi - lo) * 88;
     c2 = `<h4>Sea surface temperature near this site (°C)</h4><svg viewBox="0 0 ${W} ${H2}" role="img" aria-label="Weekly sea surface temperature near ${esc(s.name)}">`;
     for (let v = lo; v <= hi; v += Math.max(1, Math.round((hi - lo) / 4))) c2 += `<line x1="${L}" x2="${W - Rm}" y1="${Y2(v)}" y2="${Y2(v)}" stroke="#ddd"/><text x="${L - 7}" y="${Y2(v) + 4}" text-anchor="end" font-size="12" fill="#555">${v}</text>`;
-    c2 += `<line x1="${L}" x2="${L}" y1="8" y2="104" stroke="#888"/>` + cur(H2 - 22) + `<polyline fill="none" stroke="var(--t4)" stroke-width="2" stroke-linejoin="round" points="${pts.map(w => X(w).toFixed(1) + ',' + Y2(tv[w]).toFixed(1)).join(' ')}"/>`;
-    pts.forEach(w => c2 += `<g class="mk" data-temp="${tv[w]}" data-w="${w}"><circle cx="${X(w)}" cy="${Y2(tv[w])}" r="${w === S.week ? 4 : 0}" fill="var(--t5)" stroke="#fff" stroke-width="1.5"/><rect x="${X(w) - pw / (w1 - w0 + 1) / 2}" y="0" width="${pw / (w1 - w0 + 1)}" height="104" fill="transparent"/></g>`);
+    c2 += `<line x1="${L}" x2="${L}" y1="8" y2="104" stroke="#888"/>` + cur(H2 - 22) + `<polyline fill="none" stroke="#2b6cb0" stroke-width="2" stroke-linejoin="round" points="${pts.map(w => X(w).toFixed(1) + ',' + Y2(tv[w]).toFixed(1)).join(' ')}"/>`;
+    pts.forEach(w => c2 += `<g class="mk" data-temp="${tv[w]}" data-w="${w}"><circle cx="${X(w)}" cy="${Y2(tv[w])}" r="${w === S.week ? 4 : 0}" fill="#0c2d44" stroke="#fff" stroke-width="1.5"/><rect x="${X(w) - pw / (w1 - w0 + 1) / 2}" y="0" width="${pw / (w1 - w0 + 1)}" height="104" fill="transparent"/></g>`);
     c2 += months(H2 - 4) + `</svg><p class="small">Source: NASA JPL MUR sea surface temperature, via NOAA CoastWatch. Weekly mean of the nearest ocean grid cell.</p>`;
   }
   return `<h4><i>Vibrio pectenicida</i> in each water sample (gene copies per litre)</h4>${c1}<p class="small">Each point is one sample. The scale is logarithmic: each line is ten times the line below it.</p>${c2}`;
@@ -288,29 +347,27 @@ function tally(t, mode) {
 const TARGETS = { home: ['P', 'V'], vibrio: ['V'], pycnopodia: ['P'] };
 function mapFigure(v, caption) { return `<figure><div class="map" id="map" role="region" aria-label="Map of sampling sites. The same results are listed in the table on this page."></div><p class="sstnote" id="sstNote" hidden></p>${keyList(TARGETS[v])}<figcaption>${caption}</figcaption></figure>`; }
 function homeView() {
-  return `<h2>Tracking sunflower sea stars and the bacterium behind sea star wasting disease</h2>
+  return `<div class="intro"><h2>Tracking sunflower sea stars and the bacterium behind sea star wasting disease</h2>
   <p>Sunflower sea stars (<i>Pycnopodia helianthoides</i>) were once common on the California coast. Beginning in 2013, sea star wasting disease killed most of them, and the species is now listed as critically endangered. In 2025, researchers identified a strain of the bacterium <i>Vibrio pectenicida</i> as a cause of the disease.</p>
-  <p>This site brings together water sampling by research groups across California. Each sample is tested for environmental DNA (eDNA): genetic traces that organisms leave behind in seawater. We test for two things, <a href="#pycnopodia">sunflower sea star DNA</a> and <a href="#vibrio"><i>Vibrio pectenicida</i> DNA</a>, and report the results here alongside sea surface temperature.</p>
+  <p>This site brings together water sampling by research groups across California. Each sample is tested for environmental DNA (eDNA): genetic traces that organisms leave behind in seawater. We test for two things, <a href="#pycnopodia">sunflower sea star DNA</a> and <a href="#vibrio"><i>Vibrio pectenicida</i> DNA</a>, and report the results here alongside sea surface temperature.</p></div>
   <h3>Current results</h3>
-  <p id="status"></p>
+  <div id="status"></div>
   ${options('home')}
-  <div class="cols"><div>${mapFigure('home', 'Most recent result at each site. Stars are sunflower sea star eDNA detections; circles are <i>Vibrio pectenicida</i> detections.')}</div><div id="panel"></div></div>
+  <div class="cols"><div>${mapFigure('home', 'Most recent result at each site. Stars are sunflower sea star eDNA detections; circles are <i>Vibrio pectenicida</i> detections.')}</div><div id="panel" class="panel"></div></div>
   <div class="notice"><b>Reading these results.</b> A detection of <i>Vibrio pectenicida</i> in seawater does not mean sea stars at that site are diseased. A result of "not detected" does not prove that sea stars or the bacterium are absent. See <a href="#methods">Methods</a> before drawing conclusions from these data.</div>
-  <div id="table"></div>
-  <h3>Using these data</h3>
-  <p>Results are preliminary and are updated as partner laboratories report them. You can <a href="data/samples.csv" download>download every published result</a> as a spreadsheet. Please contact us before using these data in analyses or publications.</p>`;
+  <div id="table"></div>`;
 }
 function speciesView(v) {
-  const P = v === 'pycnopodia', none = !P && !vRange();
-  return `<h2>${P ? 'Sunflower sea star eDNA' : '<i>Vibrio pectenicida</i>'}</h2>
-  ${P ? `<p>Sea stars shed cells and DNA into the surrounding water. When a water sample contains sunflower sea star DNA, it suggests that one or more stars were nearby recently. Because the animals are now so rare, eDNA can find them in places where divers and tidepool surveys have not.</p><p>Most sites have been sampled once so far. Sites that are sampled again keep their full history: the map shows sites where sea star DNA was found, and the table below it lists every result, including earlier visits.</p>`
-      : `<p><i>Vibrio pectenicida</i> is a marine bacterium. A strain of it was identified in 2025 as a cause of sea star wasting disease. Partner groups collect seawater at fixed sites, many of them every week, and measure how much <i>V. pectenicida</i> DNA each sample contains.</p><p>Use the week control to move through time. Larger, darker circles mean more <i>V. pectenicida</i> DNA in the water that week.</p>`}
-  ${none ? `<div class="notice">No <i>Vibrio pectenicida</i> results have been published yet. They will appear here automatically once partner labs add them.</div>` : ''}
+  const P = v === 'pycnopodia', t = P ? 'P' : 'V', none = !range(t);
+  return `<div class="intro"><h2>${P ? 'Sunflower sea star eDNA' : '<i>Vibrio pectenicida</i>'}</h2>
+  ${P ? `<p>Sea stars shed cells and DNA into the surrounding water. When a water sample contains sunflower sea star DNA, it suggests that one or more stars were nearby recently. Because the animals are now so rare, eDNA can find them in places where divers and tidepool surveys have not.</p><p>Most sites have been sampled once so far. Sites that are sampled again keep their full history: the map shows sites where sea star DNA was found, and the chart and table below it show every result, including earlier visits.</p>`
+      : `<p><i>Vibrio pectenicida</i> is a marine bacterium. A strain of it was identified in 2025 as a cause of sea star wasting disease. Partner groups collect seawater at fixed sites, many of them every week, and measure how much <i>V. pectenicida</i> DNA each sample contains.</p><p>Use the week control to move through time. Larger, darker circles mean more <i>V. pectenicida</i> DNA in the water that week.</p>`}</div>
+  ${none && !P ? `<div class="notice">No <i>Vibrio pectenicida</i> results have been published yet. They will appear here automatically once partner labs add them.</div>` : ''}
   ${options(v)}
-  <p id="status"></p>
-  <div class="cols"><div>${mapFigure(v, P ? 'Sites where sunflower sea star eDNA was detected.' : 'Sites where <i>Vibrio pectenicida</i> was detected. Circle size and shade show the highest concentration that week, in gene copies per litre.')}</div><div id="panel"></div></div>
-  ${P || none ? '' : `<h3>All sites through time</h3><p>Each row is a site, ordered north to south. Each square is one week.</p><form class="opts" onsubmit="return false" style="margin-top:0"><fieldset><legend>Show</legend><label class="r"><input type="radio" name="grid" value="v"${S.grid === 'v' ? ' checked' : ''}> <i>Vibrio pectenicida</i> (copies/L)</label><label class="r"><input type="radio" name="grid" value="t"${S.grid === 't' ? ' checked' : ''}> Sea surface temperature</label></fieldset></form><div class="scroll" id="grid"></div><div id="gridkey"></div>`}
-  <div id="table" style="margin-top:20px"></div>`;
+  <p id="status" class="lede"></p>
+  <div class="cols"><div>${mapFigure(v, P ? 'Sites where sunflower sea star eDNA was detected.' : 'Sites where <i>Vibrio pectenicida</i> was detected. Circle size and shade show the highest concentration that week, in gene copies per litre.')}</div><div id="panel" class="panel"></div></div>
+  ${none ? '' : `<h3>All sites through time</h3><p>Each row is a site, ordered north to south. Each square is one week. Select a square to jump to that site and week.</p><form class="opts" onsubmit="return false"><fieldset><legend>Show</legend><label class="r"><input type="radio" name="grid" value="v"${S.grid === 'v' ? ' checked' : ''}> ${P ? 'Sea star eDNA results' : '<i>Vibrio pectenicida</i> (copies/L)'}</label><label class="r"><input type="radio" name="grid" value="t"${S.grid === 't' ? ' checked' : ''}> Sea surface temperature</label></fieldset></form><div class="scroll card" id="grid"></div><div id="gridkey"></div>`}
+  <div id="table"></div>`;
 }
 function sitesView() {
   const last = NW - 1;
@@ -320,19 +377,19 @@ function sitesView() {
 }
 function methodsView() {
   return `<h2>Methods</h2>
-  <h3>Water sampling and eDNA</h3><p>Field teams collect seawater at each site and pass it through a fine filter. DNA is extracted from the filter and tested with quantitative PCR (qPCR) assays that are specific to sunflower sea stars or to <i>Vibrio pectenicida</i>. [Protocol details and citations to be added by partner labs.]</p>
+  <h3>Water sampling and eDNA</h3><p>Field teams collect seawater at each site and pass it through a fine filter. DNA is extracted from the filter and tested with quantitative PCR (qPCR) assays that are specific to sunflower sea stars or to <i>Vibrio pectenicida</i>.</p>
   <h3>How results are reported</h3><ul class="plain"><li><b>Detected:</b> target DNA was found in at least one sample from that site and week.</li><li><b>Not detected:</b> samples were tested and no target DNA was found.</li><li><b>Inconclusive:</b> the lab could not call the result either way.</li><li><b>Result pending:</b> a sample has been collected and is awaiting laboratory analysis.</li></ul>
   <p><i>Vibrio pectenicida</i> results are also given as gene copies per litre of seawater. This is a measure of how much bacterial DNA was in the sample. It is not a count of living bacteria and it is not a measure of disease in sea stars.</p>
   <h3>Sites sampled more than once</h3><p>Every sample is kept. When a site has more than one sample in a week, that week is reported as "detected in X of Y samples", and the concentration shown is the highest of that week's samples. Individual samples are plotted on each site's chart. When a site is visited again in a later week, earlier results remain in its history.</p>
   <h3>Comparing results between groups</h3><p>Samples are processed by several laboratories. Until those laboratories complete a side-by-side comparison of their methods, concentrations from different groups should be compared with caution. Detected and not detected results are more directly comparable.</p>
-  <h3>Sea surface temperature</h3><p>Temperature comes from the Multi-scale Ultra-high Resolution (MUR) sea surface temperature analysis produced by NASA's Jet Propulsion Laboratory, obtained through NOAA CoastWatch. For each site we take the nearest ocean grid cell (about 1 km) and average it by week. Satellite products measure the sea surface and are less reliable very close to shore; temperatures on the sea floor, where sea stars live, can differ.</p>
+  <h3>Sea surface temperature</h3><p>The map layer shows the daily Multi-scale Ultra-high Resolution (MUR) analysis for the middle of the selected week, served by NASA's Global Imagery Browse Services. The temperatures in the site charts come from the Multi-scale Ultra-high Resolution (MUR) sea surface temperature analysis from the same analysis, produced by NASA's Jet Propulsion Laboratory and obtained through NOAA CoastWatch. For each site we take the nearest ocean grid cell (about 1 km) and average it by week. Satellite products measure the sea surface and are less reliable very close to shore; temperatures on the sea floor, where sea stars live, can differ.</p>
   <h3>Limitations</h3><ul class="plain"><li>"Not detected" does not mean absent. A single water sample can miss DNA that is present at low levels.</li><li>eDNA cannot tell how many sea stars are present, how large they are, or whether they are healthy.</li><li><i>Vibrio pectenicida</i> in seawater does not by itself indicate a disease outbreak.</li></ul>
   <h3>Site locations</h3><p>Because the sunflower sea star is critically endangered, sites are mapped to about the nearest kilometre and exact coordinates are not published.</p>
   <h3>Data and updates</h3><p>Partner groups enter results in a shared spreadsheet. This site reads the spreadsheet every hour, checks new entries for errors, and then publishes the ones marked as ready. You can <a href="data/samples.csv" download>download all published results</a> (CSV).</p>`;
 }
 function partnersView() {
   return `<h2>Partners</h2><p>This project is a collaboration among the following institutions.</p><div class="logos">${CONFIG.PARTNERS.map(p => {
-    const inner = p.logo ? `<img src="${esc(p.logo)}" alt="${esc(p.name)}">` : `${esc(p.name)}<span>logo goes here</span>`;
+    const inner = p.logo ? `<img src="${esc(p.logo)}" alt="${esc(p.name)}">` : `<span>${esc(p.name)}</span>`;
     return `<div${p.logo ? ' class="has-logo"' : ''}>${p.url ? `<a href="${esc(p.url)}">${inner}</a>` : inner}</div>`;
   }).join('')}</div>`;
 }
@@ -363,12 +420,13 @@ function refresh() {
   $('#wkSub').textContent = n + (n === 1 ? ' sample' : ' samples') + ' this week';
   const area = REG[S.region].label.replace('All of ', ''), when = mode === 'week' ? `In the week of ${wk}` : `As of the week of ${wk}`, P = tally('P', mode), V = tally('V', mode);
   const line = (a, what) => a.n ? `${what} was detected at <b>${a.det} of ${a.n}</b> sites tested` : `no samples were tested for ${what}`;
-  $('#status').innerHTML = v === 'home' ? `${when}, counting the most recent sample at each ${area} site: sunflower sea star eDNA was detected at <b>${P.det} of ${P.n}</b> sites tested, and <i>Vibrio pectenicida</i> at <b>${V.det} of ${V.n}</b>.`
+  const stat = (a, t, what) => `<div class="stat ${t}">${a.n ? `<b>${a.det}<small> of ${a.n} sites</small></b><span>with ${what} detected</span>` : `<b class="none">No results yet</b><span>for ${what}</span>`}</div>`;
+  $('#status').innerHTML = v === 'home' ? `<div class="stats">${stat(P, 'p', 'sunflower sea star eDNA')}${stat(V, 'v', '<i>Vibrio pectenicida</i>')}</div><p class="small">${when}, counting the most recent sample at each ${area} site.</p>`
     : `${when} in ${area}, ${line(v === 'vibrio' ? V : P, v === 'vibrio' ? '<i>Vibrio pectenicida</i>' : 'sunflower sea star eDNA')}.`;
   drawMap(tg, mode);
   drawSST();
   $('#panel').innerHTML = sitePanel(tg);
-  if ($('#grid')) { $('#grid').innerHTML = drawGrid(); $('#gridkey').innerHTML = gridKey(); }
+  if ($('#grid')) { const t = tg[0]; $('#grid').innerHTML = drawGrid(t); $('#gridkey').innerHTML = gridKey(t); }
   $('#table').innerHTML = resultTable(tg, mode);
 }
 function setWeek(w) { S.week = Math.max(0, Math.min(NW - 1, w)); refresh(); }
@@ -392,13 +450,14 @@ document.addEventListener('mousemove', e => {
   const d = el.dataset; let h;
   if (d.sample) { const x = D.samples.find(y => y.id === d.sample); h = `${fmtD(T(x.d))}<br>${RES[x.r]}${x.c ? ', ' + fmtN(x.c) + ' copies/L' : ''}${x.lab ? '<br>' + esc(x.lab) : ''}`; }
   else if (d.temp) h = `${d.site ? '<b>' + esc(SITE[d.site].name) + '</b><br>' : ''}${d.temp} °C, week of ${fmtD(wkT(+d.w))}`;
-  else if (d.w) h = `<b>${esc(SITE[d.site].name)}</b><br>Week of ${fmtD(wkT(+d.w))}<br>${describe(statusAt(d.site, 'V', +d.w, 'week'))}`;
+  else if (d.w) h = `<b>${esc(SITE[d.site].name)}</b><br>Week of ${fmtD(wkT(+d.w))}<br>${describe(statusAt(d.site, d.t, +d.w, 'week'))}`;
   else h = `<b>${esc(SITE[d.site].name)}</b>`;
   tip.innerHTML = h; tip.hidden = false;
   const r = tip.getBoundingClientRect();
   tip.style.left = Math.min(e.clientX + 14, innerWidth - r.width - 8) + 'px';
   tip.style.top = (e.clientY + 16 + r.height > innerHeight ? e.clientY - r.height - 10 : e.clientY + 16) + 'px';
 });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('li[data-site]')) e.target.click(); });
 function route() { const h = location.hash.slice(1); S.view = VIEWS.includes(h) ? h : 'home'; build(); scrollTo(0, 0); }
 addEventListener('hashchange', route);
 

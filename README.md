@@ -14,7 +14,7 @@ Google Sheet (private)  ->  Apps Script web app  ->  GitHub Action (hourly)  -> 
 
 - **`apps-script/Code.gs`** lives inside the Sheet. It serves the Sites and Samples tabs as JSON, but only to requests that carry my key, so the Sheet itself never has to be public.
 - **`scripts/update_data.py`** pulls that JSON, checks every row, rounds coordinates to 0.01° (about 1 km), and writes `data/`. Rows with problems are skipped and listed in the Action's run summary. If the Sheet can't be reached, nothing changes and the site keeps the last good data.
-- **`data/temperature.json`** holds weekly mean sea surface temperature at the nearest ocean grid cell to each site, from NASA JPL's MUR SST analysis via NOAA CoastWatch ERDDAP. It's refreshed once a day and only fetches weeks it doesn't have yet.
+- **`data/temperature.json`** holds weekly mean sea surface temperature at the nearest ocean grid cell to each site, from NASA JPL's MUR SST analysis via NOAA CoastWatch ERDDAP. It's refreshed once a day and only fetches weeks it doesn't have yet. The temperature layer on the maps comes straight from NASA GIBS tiles in the browser.
 - **`index.html`, `css/`, `js/`** are the site itself: plain HTML, CSS and JavaScript, with Leaflet for the maps. There's no build step.
 
 ## Exact coordinates stay private
@@ -47,5 +47,5 @@ When a site has several samples in one week, the site shows "detected in X of Y 
 ## Data sources
 
 - eDNA results: partner labs (see the Partners page).
-- Sea surface temperature: JPL MUR MEaSUREs Project. 2015. GHRSST Level 4 MUR Global Foundation Sea Surface Temperature Analysis (v4.1). PO.DAAC, CA, USA. Accessed through NOAA CoastWatch ERDDAP (`jplMURSST41`).
-- Basemap: © OpenStreetMap contributors, © CARTO.
+- Sea surface temperature: JPL MUR MEaSUREs Project. 2015. GHRSST Level 4 MUR Global Foundation Sea Surface Temperature Analysis (v4.1). PO.DAAC, CA, USA. Site values accessed through NOAA CoastWatch ERDDAP (`jplMURSST41`); map layer through NASA GIBS (`GHRSST_L4_MUR_Sea_Surface_Temperature`).
+- Basemap: Esri World Ocean.
