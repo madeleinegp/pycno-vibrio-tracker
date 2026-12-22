@@ -4,7 +4,7 @@ My GitHub Action runs this every hour. It:
   1. pulls the Sites and Samples tabs through the Apps Script web app (SHEET_URL + SHEET_KEY),
   2. checks every row and skips the ones with problems (listed in the run summary),
   3. rounds site coordinates to 0.01 degrees (~1 km) so exact locations never reach the repo,
-  4. writes data/sites.json, data/samples.json, data/samples.csv and data/meta.json.
+  4. writes data/sites.json, data/samples.json and data/meta.json.
 
 With --temperature it also refreshes data/temperature.json from NASA's MUR sea surface
 temperature on NOAA CoastWatch ERDDAP. That part only fetches weeks it doesn't already have.
@@ -300,19 +300,6 @@ def read_json(name):
     return json.load(open(p)) if os.path.exists(p) else None
 
 
-def write_csv(sites, samples):
-    names = {"P": "Pycnopodia helianthoides", "V": "Vibrio pectenicida"}
-    words = {"det": "Detected", "nd": "Not detected", "pend": "Pending", "inc": "Inconclusive"}
-    with open(os.path.join(DATA, "samples.csv"), "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["sample_id", "site_id", "site_name", "region", "latitude_approx", "longitude_approx", "date_collected",
-                    "target", "result", "replicates_positive", "replicates_run", "copies_per_L", "lab", "method"])
-        for x in samples:
-            s = sites[x["s"]]
-            w.writerow([x["id"], s["id"], s["name"], s["region"], s["lat"], s["lon"], x["d"], names[x["t"]], words[x["r"]],
-                        x.get("rp", ""), x.get("rn", ""), x.get("c", ""), x.get("lab", ""), x.get("method", "")])
-
-
 def report():
     lines = [f"- **{tab}** row {row}: {msg}" for tab, row, msg in problems]
     text = "### Rows skipped or changed\n\n" + ("\n".join(lines) if lines else "None, every row passed.") + "\n"
@@ -342,7 +329,6 @@ def main():
     changed = read_json("sites.json") != site_list or read_json("samples.json") != samples
     write_json("sites.json", site_list)
     write_json("samples.json", samples)
-    write_csv(sites, samples)
     meta = read_json("meta.json") or {}
     if changed or "updated" not in meta:
         meta["updated"] = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
