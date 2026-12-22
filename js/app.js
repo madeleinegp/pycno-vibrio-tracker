@@ -1,4 +1,4 @@
-// Sunflower sea star and Vibrio pectenicida tracker.
+// Sunflower star and Vibrio pectenicida tracker.
 // All data comes from the JSON files in data/, which my scheduled GitHub Action rebuilds from the shared Google Sheet.
 // Coordinates in those files are already rounded to about 1 km.
 
@@ -57,7 +57,7 @@ function statusAt(id, t, w, mode) {
 const degF = c => c * 9 / 5 + 32, degC = f => (f - 32) * 5 / 9;
 const bin = c => c < 1e4 ? 1 : c < 1e5 ? 2 : c < 1e6 ? 3 : 4;
 const BINS = ['', 'under 10,000', '10,000 to 100,000', '100,000 to 1 million', 'over 1 million'];
-const NAME = { P: 'Sunflower sea star eDNA', V: 'Vibrio pectenicida' };
+const NAME = { P: 'Sunflower star eDNA', V: 'Vibrio pectenicida' };
 const RES = { det: 'Detected', nd: 'Not detected', pend: 'Result pending', inc: 'Inconclusive', prev: 'Not detected (detected on an earlier visit)' };
 function describe(x) {
   if (!x) return 'Not sampled';
@@ -78,7 +78,7 @@ const REG = {
 };
 const inBox = (s, b) => s.lon >= b[0] && s.lon <= b[1] && s.lat >= b[2] && s.lat <= b[3];
 
-/* ---------- symbols: shape = what was tested (star = sea star, circle = Vibrio), fill = result ---------- */
+/* ---------- symbols: shape = what was tested (star = sunflower star, circle = Vibrio), fill = result ---------- */
 function star(R) {
   let d = '';
   for (let i = 0; i < 10; i++) {
@@ -234,7 +234,7 @@ function drawMap(targets, mode) {
 }
 function keyList(targets) {
   let h = '';
-  if (targets.length > 1) h += `<li>${icon('P', 'det')}Sea star eDNA detected</li><li>${icon('V', 'det')}<i>Vibrio pectenicida</i> detected</li>`;
+  if (targets.length > 1) h += `<li>${icon('P', 'det')}Sunflower star eDNA detected</li><li>${icon('V', 'det')}<i>Vibrio pectenicida</i> detected</li>`;
   else if (targets[0] === 'V') h += [1, 2, 3, 4].map(b => `<li><span class="ic"><svg viewBox="-12 -12 24 24" aria-hidden="true">${sym('V', 'det', 4 + b * 1.7, 10 ** (b + 3.5))}</svg></span>${BINS[b]} copies/L</li>`).join('');
   else h += `<li>${icon('P', 'det')}Detected</li>`;
   return `<ul class="key">${h}<li>Only detections are mapped. Sites where nothing was found are listed in the table below.</li></ul>`;
@@ -283,7 +283,8 @@ function gridKey(t) {
   const sw = (bg, border) => `<span class="sw" style="background:${bg}${border ? `;border:1.5px solid ${border}` : ''}"></span>`;
   if (S.grid === 't') return `<ul class="key">${[50, 54, 57, 61, 64, 68].map(f => `<li>${sw(`rgb(${sstColor(degC(f))})`)}${f} °F</li>`).join('')}</ul>`;
   const found = t === 'V' ? [1, 2, 3, 4].map(b => `<li>${sw(`var(--v${b})`)}${BINS[b]} copies/L</li>`).join('') : `<li>${sw('var(--pycno)')}detected</li>`;
-  return `<ul class="key">${found}<li>${sw('#fff', `var(--${t === 'V' ? 'vibrio' : 'pycno'})`)}sampled, not detected</li><li>A number in a square is how many samples were taken that week.</li></ul>`;
+  const counted = Object.values(BY[t]).some(l => new Set(l.map(x => x.w)).size < l.length);
+  return `<ul class="key">${found}<li>${sw('#fff', `var(--${t === 'V' ? 'vibrio' : 'pycno'})`)}sampled, not detected</li>${counted ? '<li>A number in a square is how many samples were taken that week.</li>' : ''}</ul>`;
 }
 
 /* ---------- site detail ---------- */
@@ -324,12 +325,14 @@ function vibrioCharts(s) {
 /* ---------- tables ---------- */
 function resultTable(targets, mode) {
   const R = REG[S.region], rows = [], two = targets.length > 1, v = targets.includes('V');
+  // the sample count column only appears once some visit has more than one sample entered
+  const many = D.sites.some(s => inBox(s, R.box) && targets.some(t => BY[t][s.id] && (statusAt(s.id, t, S.week, mode) || {}).n > 1));
   for (const s of D.sites.filter(s => inBox(s, R.box)).sort((a, b) => b.lat - a.lat)) for (const t of targets) {
     if (!BY[t][s.id]) continue; const a = statusAt(s.id, t, S.week, mode); if (!a) continue;
-    rows.push(`<tr class="pick${s.id === S.site ? ' sel' : ''}" data-site="${s.id}"><td>${esc(s.name)}</td>${two ? `<td>${t === 'P' ? 'Sea star eDNA' : 'Vibrio'}</td>` : ''}<td class="num">${fmtD(T(a.d))}</td><td>${icon(t, a.r, a.c)} ${RES[a.r]}</td><td class="num">${a.n > 0 ? a.k + ' of ' + a.n : ''}</td>${v ? `<td class="num">${a.c ? fmtN(a.c) : ''}</td>` : ''}<td>${esc(s.group)}</td></tr>`);
+    rows.push(`<tr class="pick${s.id === S.site ? ' sel' : ''}" data-site="${s.id}"><td>${esc(s.name)}</td>${two ? `<td>${t === 'P' ? 'Sunflower star eDNA' : 'Vibrio'}</td>` : ''}<td class="num">${fmtD(T(a.d))}</td><td>${icon(t, a.r, a.c)} ${RES[a.r]}</td>${many ? `<td class="num">${a.n > 1 ? a.k + ' of ' + a.n : ''}</td>` : ''}${v ? `<td class="num">${a.c ? fmtN(a.c) : ''}</td>` : ''}<td>${esc(s.group)}</td></tr>`);
   }
   if (!rows.length) return `<p class="small">No samples ${mode === 'week' ? 'were collected in this week' : 'have been reported yet'} for this area.</p>`;
-  return `<div class="scroll"><table><caption>${mode === 'week' ? 'Samples collected in the week of ' + fmtD(wkT(S.week)) : 'Most recent result at each site, as of the week of ' + fmtD(wkT(S.week))}</caption><thead><tr><th>Site (north to south)</th>${two ? '<th>Test</th>' : ''}<th>Sampled</th><th>Result</th><th>Samples positive</th>${v ? '<th>Highest Vibrio, copies/L</th>' : ''}<th>Sampled by</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  return `<div class="scroll"><table><caption>${mode === 'week' ? 'Samples collected in the week of ' + fmtD(wkT(S.week)) : 'Most recent result at each site, as of the week of ' + fmtD(wkT(S.week))}</caption><thead><tr><th>Site (north to south)</th>${two ? '<th>Test</th>' : ''}<th>Sampled</th><th>Result</th>${many ? '<th>Samples positive</th>' : ''}${v ? '<th>Highest Vibrio, copies/L</th>' : ''}<th>Sampled by</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 function tally(t, mode) {
   const R = REG[S.region]; let n = 0, det = 0;
@@ -341,43 +344,43 @@ function tally(t, mode) {
 const TARGETS = { home: ['P', 'V'], vibrio: ['V'], pycnopodia: ['P'] };
 function mapFigure(v, caption) { return `<figure><div class="map" id="map" role="region" aria-label="Map of sampling sites. The same results are listed in the table on this page."></div><p class="sstnote" id="sstNote" hidden></p>${keyList(TARGETS[v])}${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`; }
 function homeView() {
-  return `<div class="intro"><h2>Tracking sunflower sea stars and the bacterium behind sea star wasting disease</h2>
-  <p>Sunflower sea stars (<i>Pycnopodia helianthoides</i>) were once common on the California coast. Beginning in 2013, sea star wasting disease killed most of them, and the species is now listed as critically endangered. In 2025, researchers identified a strain of the bacterium <i>Vibrio pectenicida</i> as a cause of the disease.</p>
-  <p>This site brings together water sampling by research groups across California. Each sample is tested for environmental DNA (eDNA): genetic traces that organisms leave behind in seawater. We test for two things, <a href="#pycnopodia">sunflower sea star DNA</a> and <a href="#vibrio"><i>Vibrio pectenicida</i> DNA</a>, and report the results here alongside sea surface temperature.</p></div>
+  return `<div class="intro"><h2>Tracking sunflower stars and the bacterium behind sea star wasting disease</h2>
+  <p>Sunflower stars (<i>Pycnopodia helianthoides</i>) were once common on the California coast. Beginning in 2013, sea star wasting disease killed most of them, and the species is now listed as critically endangered. In 2025, researchers identified a strain of the bacterium <i>Vibrio pectenicida</i> as a cause of the disease.</p>
+  <p>This site brings together water sampling by research groups across California. Each sample is tested for environmental DNA (eDNA): genetic traces that organisms leave behind in seawater. We test for two things, <a href="#pycnopodia">sunflower star DNA</a> and <a href="#vibrio"><i>Vibrio pectenicida</i> DNA</a>, and report the results here alongside sea surface temperature.</p></div>
   ${options('home')}
   ${mapFigure('home', 'Most recent result at each site.')}
-  <div class="notice"><b>Reading these results.</b> A detection of <i>Vibrio pectenicida</i> in seawater does not mean sea stars at that site are diseased. A result of "not detected" does not prove that sea stars or the bacterium are absent. See <a href="#methods">Methods</a> before drawing conclusions from these data.</div>
+  <div class="notice"><b>Reading these results.</b> A detection of <i>Vibrio pectenicida</i> in seawater does not mean sunflower stars at that site are diseased. A result of "not detected" does not prove that sunflower stars or the bacterium are absent. See <a href="#methods">Methods</a> before drawing conclusions from these data.</div>
   <div id="table"></div>`;
 }
 function speciesView(v) {
   const P = v === 'pycnopodia', t = P ? 'P' : 'V', none = !range(t);
-  return `<div class="intro"><h2>${P ? 'Sunflower sea star eDNA' : '<i>Vibrio pectenicida</i>'}</h2>
-  ${P ? `<p>Sea stars shed cells and DNA into the surrounding water. When a water sample contains sunflower sea star DNA, it suggests that one or more stars were nearby recently. Because the animals are now so rare, eDNA can find them in places where divers and tidepool surveys have not.</p><p>Most sites have been sampled once so far. Sites that are sampled again keep their full history: the map shows sites where sea star DNA was found, and the chart and table below it show every result, including earlier visits.</p>`
+  return `<div class="intro"><h2>${P ? 'Sunflower star eDNA' : '<i>Vibrio pectenicida</i>'}</h2>
+  ${P ? `<p>Sunflower stars shed cells and DNA into the surrounding water. When a water sample contains sunflower star DNA, it suggests that one or more stars were nearby recently. Because the animals are now so rare, eDNA can find them in places where divers and tidepool surveys have not.</p><p>Most sites have been visited once so far. Sites that are visited again keep their full history: the map shows sites where sunflower star DNA was found, and the chart and table below it show every result, including earlier visits.</p>`
       : `<p><i>Vibrio pectenicida</i> is a marine bacterium. A strain of it was identified in 2025 as a cause of sea star wasting disease. Partner groups collect seawater at fixed sites, many of them every week, and measure how much <i>V. pectenicida</i> DNA each sample contains.</p><p>Use the week control to move through time. Larger, darker circles mean more <i>V. pectenicida</i> DNA in the water that week.</p>`}</div>
   ${none && !P ? `<div class="notice">No <i>Vibrio pectenicida</i> results have been published yet. They will appear here automatically once partner labs add them.</div>` : ''}
   ${options(v)}
   <p id="status" class="lede"></p>
   ${mapFigure(v, P ? '' : 'Circle size and shade show the highest concentration that week, in gene copies per litre.')}
   ${P ? '' : '<div id="panel"></div>'}
-  ${none ? '' : `<h3>All sites through time</h3><p>Each row is a site, ordered north to south. Each square is one week. Select a square to jump to that site and week.</p><form class="opts" onsubmit="return false"><fieldset><legend>Show</legend><label class="r"><input type="radio" name="grid" value="v"${S.grid === 'v' ? ' checked' : ''}> ${P ? 'Sea star eDNA results' : '<i>Vibrio pectenicida</i> (copies/L)'}</label><label class="r"><input type="radio" name="grid" value="t"${S.grid === 't' ? ' checked' : ''}> Sea surface temperature</label></fieldset></form><div class="scroll card" id="grid"></div><div id="gridkey"></div>`}
+  ${none ? '' : `<h3>All sites through time</h3><p>Each row is a site, ordered north to south. Each square is one week. Select a square to jump to that site and week.</p><form class="opts" onsubmit="return false"><fieldset><legend>Show</legend><label class="r"><input type="radio" name="grid" value="v"${S.grid === 'v' ? ' checked' : ''}> ${P ? 'Sunflower star eDNA results' : '<i>Vibrio pectenicida</i> (copies/L)'}</label><label class="r"><input type="radio" name="grid" value="t"${S.grid === 't' ? ' checked' : ''}> Sea surface temperature</label></fieldset></form><div class="scroll card" id="grid"></div><div id="gridkey"></div>`}
   <div id="table"></div>`;
 }
 function sitesView() {
   const last = NW - 1;
-  const cell = (s, t) => { if (!BY[t][s.id]) return '<td class="small">Not sampled for this</td>'; const a = statusAt(s.id, t, last, 'latest'); return `<td>${icon(t, a.r, 0)} ${RES[a.r]}<br><span class="small">${fmtD(T(a.d))}; ${BY[t][s.id].length} sample${BY[t][s.id].length > 1 ? 's' : ''} over ${a.visits} week${a.visits > 1 ? 's' : ''}</span></td>`; };
+  const cell = (s, t) => { if (!BY[t][s.id]) return '<td class="small">Not sampled for this</td>'; const a = statusAt(s.id, t, last, 'latest'); return `<td>${icon(t, a.r, 0)} ${RES[a.r]}<br><span class="small">${fmtD(T(a.d))}${a.n > 1 ? `; ${a.k} of ${a.n} samples positive` : ''}</span></td>`; };
   return `<h2>Study sites</h2><p>${D.sites.length} sites in California are part of the network. Sites are listed north to south within each region. Locations are approximate.</p>` +
-    ['Northern California', 'Central California', 'Southern California'].map(r => { const rows = D.sites.filter(s => s.region === r).sort((a, b) => b.lat - a.lat); return rows.length ? `<h3>${r} (${rows.length} sites)</h3><div class="scroll"><table><thead><tr><th>Site</th><th>Sunflower sea star eDNA</th><th><i>Vibrio pectenicida</i></th><th>Sampled by</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.name)}</td>${cell(s, 'P')}${cell(s, 'V')}<td>${esc(s.group)}</td></tr>`).join('')}</tbody></table></div>` : ''; }).join('');
+    ['Northern California', 'Central California', 'Southern California'].map(r => { const rows = D.sites.filter(s => s.region === r).sort((a, b) => b.lat - a.lat); return rows.length ? `<h3>${r} (${rows.length} sites)</h3><div class="scroll"><table><thead><tr><th>Site</th><th>Sunflower star eDNA</th><th><i>Vibrio pectenicida</i></th><th>Sampled by</th></tr></thead><tbody>${rows.map(s => `<tr><td>${esc(s.name)}</td>${cell(s, 'P')}${cell(s, 'V')}<td>${esc(s.group)}</td></tr>`).join('')}</tbody></table></div>` : ''; }).join('');
 }
 function methodsView() {
   return `<h2>Methods</h2>
-  <h3>Water sampling and eDNA</h3><p>Field teams collect seawater at each site and pass it through a fine filter. DNA is extracted from the filter and tested with quantitative PCR (qPCR) assays that are specific to sunflower sea stars or to <i>Vibrio pectenicida</i>.</p>
+  <h3>Water sampling and eDNA</h3><p>Field teams collect seawater at each site and pass it through a fine filter. DNA is extracted from the filter and tested with quantitative PCR (qPCR) assays that are specific to sunflower stars or to <i>Vibrio pectenicida</i>.</p>
   <h3>How results are reported</h3><ul class="plain"><li><b>Detected:</b> target DNA was found in at least one sample from that site and week.</li><li><b>Not detected:</b> samples were tested and no target DNA was found.</li><li><b>Inconclusive:</b> the lab could not call the result either way.</li><li><b>Result pending:</b> a sample has been collected and is awaiting laboratory analysis.</li></ul>
-  <p><i>Vibrio pectenicida</i> results are also given as gene copies per litre of seawater. This is a measure of how much bacterial DNA was in the sample. It is not a count of living bacteria and it is not a measure of disease in sea stars.</p>
+  <p><i>Vibrio pectenicida</i> results are also given as gene copies per litre of seawater. This is a measure of how much bacterial DNA was in the sample. It is not a count of living bacteria and it is not a measure of disease in sunflower stars.</p>
   <h3>Sites sampled more than once</h3><p>Every sample is kept. When a site has more than one sample in a week, that week is reported as "detected in X of Y samples", and the concentration shown is the highest of that week's samples. Individual samples are plotted on each site's chart. When a site is visited again in a later week, earlier results remain in its history.</p>
   <h3>Comparing results between groups</h3><p>Samples are processed by several laboratories. Until those laboratories complete a side-by-side comparison of their methods, concentrations from different groups should be compared with caution. Detected and not detected results are more directly comparable.</p>
-  <h3>Sea surface temperature</h3><p>The map layer shows the daily Multi-scale Ultra-high Resolution (MUR) analysis for the middle of the selected week, served by NASA's Global Imagery Browse Services. The temperatures in the site charts come from the Multi-scale Ultra-high Resolution (MUR) sea surface temperature analysis from the same analysis, produced by NASA's Jet Propulsion Laboratory and obtained through NOAA CoastWatch. For each site we take the nearest ocean grid cell (about 1 km) and average it by week. Satellite products measure the sea surface and are less reliable very close to shore; temperatures on the sea floor, where sea stars live, can differ.</p>
-  <h3>Limitations</h3><ul class="plain"><li>"Not detected" does not mean absent. A single water sample can miss DNA that is present at low levels.</li><li>eDNA cannot tell how many sea stars are present, how large they are, or whether they are healthy.</li><li><i>Vibrio pectenicida</i> in seawater does not by itself indicate a disease outbreak.</li></ul>
-  <h3>Site locations</h3><p>Because the sunflower sea star is critically endangered, sites are mapped to about the nearest kilometre and exact coordinates are not published.</p>`;
+  <h3>Sea surface temperature</h3><p>The map layer shows the daily Multi-scale Ultra-high Resolution (MUR) analysis for the middle of the selected week, served by NASA's Global Imagery Browse Services. The temperatures in the site charts come from the Multi-scale Ultra-high Resolution (MUR) sea surface temperature analysis from the same analysis, produced by NASA's Jet Propulsion Laboratory and obtained through NOAA CoastWatch. For each site we take the nearest ocean grid cell (about 1 km) and average it by week. Satellite products measure the sea surface and are less reliable very close to shore; temperatures on the sea floor, where sunflower stars live, can differ.</p>
+  <h3>Limitations</h3><ul class="plain"><li>"Not detected" does not mean absent. A single water sample can miss DNA that is present at low levels.</li><li>eDNA cannot tell how many sunflower stars are present, how large they are, or whether they are healthy.</li><li><i>Vibrio pectenicida</i> in seawater does not by itself indicate a disease outbreak.</li></ul>
+  <h3>Site locations</h3><p>Because the sunflower star is critically endangered, sites are mapped to about the nearest kilometre and exact coordinates are not published.</p>`;
 }
 function partnersView() {
   return `<h2>Partners</h2><p>This project is a collaboration among the following institutions.</p><div class="logos">${CONFIG.PARTNERS.map(p => {
@@ -408,12 +411,12 @@ function build() {
 function refresh() {
   const v = S.view, tg = TARGETS[v], mode = S.mode[v], wk = fmtD(wkT(S.week));
   $('#slider').value = S.week; $('#slider').setAttribute('aria-valuetext', 'Week of ' + wk); $('#wkLabel').textContent = 'Week of ' + wk;
-  const n = D.samples.filter(x => tg.includes(x.t) && x.w === S.week).length;
-  $('#wkSub').textContent = n + (n === 1 ? ' sample' : ' samples') + ' this week';
+  const n = new Set(D.samples.filter(x => tg.includes(x.t) && x.w === S.week).map(x => x.s)).size;
+  $('#wkSub').textContent = n + (n === 1 ? ' site' : ' sites') + ' sampled this week';
   const area = REG[S.region].label.replace('All of ', ''), when = mode === 'week' ? `In the week of ${wk}` : `As of the week of ${wk}`, P = tally('P', mode), V = tally('V', mode);
   const line = (a, what) => a.n ? `${what} was detected at <b>${a.det} of ${a.n}</b> sites tested` : `no samples were tested for ${what}`;
   if ($('#status')) $('#status').innerHTML = v === 'home' ? ''
-    : `${when} in ${area}, ${line(v === 'vibrio' ? V : P, v === 'vibrio' ? '<i>Vibrio pectenicida</i>' : 'sunflower sea star eDNA')}.`;
+    : `${when} in ${area}, ${line(v === 'vibrio' ? V : P, v === 'vibrio' ? '<i>Vibrio pectenicida</i>' : 'sunflower star eDNA')}.`;
   drawMap(tg, mode);
   drawSST();
   if ($('#panel')) $('#panel').innerHTML = sitePanel(tg);

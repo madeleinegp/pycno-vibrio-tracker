@@ -170,9 +170,9 @@ def clean_samples(rows, sites):
         if d > today:
             note("Samples", n, f"{sid}: date {d} is in the future"); continue
         target = str(get(r, "Target")).lower()
-        t = "P" if "pycno" in target or "sea star" in target else "V" if "vibrio" in target else None
+        t = "P" if "pycno" in target or "sunflower" in target or "sea star" in target else "V" if "vibrio" in target else None
         if not t:
-            note("Samples", n, f"{sid}: target isn't sea star or Vibrio"); continue
+            note("Samples", n, f"{sid}: target isn't sunflower star or Vibrio"); continue
         res = RESULTS.get(str(get(r, "Result")).lower())
         if not res:
             note("Samples", n, f"{sid}: result isn't one of Detected, Not detected, Inconclusive, Pending"); continue

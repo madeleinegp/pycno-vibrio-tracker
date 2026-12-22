@@ -1,6 +1,6 @@
-# Sunflower sea star and *Vibrio pectenicida* tracker
+# Sunflower star and *Vibrio pectenicida* tracker
 
-This is the public site where I track environmental DNA (eDNA) results for sunflower sea stars (*Pycnopodia helianthoides*) and *Vibrio pectenicida* along the California coast, alongside sea surface temperature. It's the sister site to my [Pycno Tracker](https://madeleinegp.github.io/pycno-tracker/).
+This is the public site where I track environmental DNA (eDNA) results for sunflower stars (*Pycnopodia helianthoides*) and *Vibrio pectenicida* along the California coast, alongside sea surface temperature. It's the sister site to my [Pycno Tracker](https://madeleinegp.github.io/pycno-tracker/).
 
 Partner labs enter their results in a shared Google Sheet. A GitHub Action checks that Sheet every hour, validates the new rows, and republishes the site, so new sites and results show up on their own without anyone touching this repo.
 
@@ -19,7 +19,7 @@ Google Sheet (private)  ->  Apps Script web app  ->  GitHub Action (hourly)  -> 
 
 ## Exact coordinates stay private
 
-Sunflower sea stars are critically endangered, so exact sampling locations never go into this repo. Only the Sheet has them. Everything in `data/` is rounded to about 1 km before it's committed, and site names are fine to show.
+Sunflower stars are critically endangered, so exact sampling locations never go into this repo. Only the Sheet has them. Everything in `data/` is rounded to about 1 km before it's committed, and site names are fine to show.
 
 ## Entering data
 
