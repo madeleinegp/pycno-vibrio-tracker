@@ -25,7 +25,7 @@ Sunflower stars are critically endangered, so exact sampling locations never go 
 
 The Sheet has a "How to enter data" tab. The short version:
 
-- Add a site on the **Sites** tab before entering any samples from it.
+- Add a site on the **Sites** tab before entering any samples from it. On the **Samples** tab, pick the site by its full name.
 - Every water sample gets its own row on the **Samples** tab, one row per target. Repeat visits are new rows; nothing gets overwritten.
 - Only rows with **Ready to publish** ticked appear on the site.
 

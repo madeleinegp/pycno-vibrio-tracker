@@ -151,19 +151,34 @@ def clean_sites(rows):
     return sites, exact
 
 
+def name_key(v):
+    return " ".join(str(v).lower().split())
+
+
 def clean_samples(rows, sites):
     out, seen, today = [], set(), dt.date.today()
+    # the Samples tab names each site in full; two sites with the same name can't be told apart
+    by_name, shared = {}, set()
+    for s in sites.values():
+        k = name_key(s["name"])
+        if k in by_name:
+            shared.add(k)
+        by_name[k] = s["id"]
     for r in rows:
         n = r.get("_row", "?")
         if not truthy(get(r, "Ready to publish")):
             continue
-        sid, site = str(get(r, "Sample ID")).strip(), str(get(r, "Site ID")).strip()
+        sid = str(get(r, "Sample ID")).strip()
+        label = str(get(r, "Site name", "Site", "Site ID")).strip()
+        if name_key(label) in shared:
+            note("Samples", n, f"{sid}: two sites on the Sites tab are both called {label}"); continue
+        site = by_name.get(name_key(label), label)
         if not sid:
             note("Samples", n, "no Sample ID"); continue
         if sid in seen:
             note("Samples", n, f"Sample ID {sid} appears more than once; counted it once"); continue
         if site not in sites:
-            note("Samples", n, f"{sid}: site {site or '(blank)'} isn't on the Sites tab with coordinates"); continue
+            note("Samples", n, f"{sid}: site {label or '(blank)'} isn't on the Sites tab with coordinates"); continue
         d = parse_date(get(r, "Date collected"))
         if not d:
             note("Samples", n, f"{sid}: can't read the date"); continue
